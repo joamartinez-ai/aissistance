@@ -6,18 +6,21 @@ import {
   contactSchema,
   documentSchema,
   entryCreateSchema,
+  metricPutSchema,
   reminderCreateSchema,
   taskCreateSchema,
   taskUpdateSchema,
   topicCreateSchema,
   topicUpdateSchema,
 } from "@aissistance/core";
+import { getPlaybook } from "@aissistance/playbooks";
 import { z } from "zod";
 import type { Tx } from "../db/client";
 import type { Actor } from "../repo/actor";
 import * as blocks from "../repo/blocks";
 import * as entries from "../repo/entries";
 import { importRows, importSchema } from "../repo/import";
+import * as metricsRepo from "../repo/metrics";
 import * as ref from "../repo/reference";
 import * as reminders from "../repo/reminders";
 import * as tasks from "../repo/tasks";
@@ -39,6 +42,25 @@ export type Operation = {
 };
 
 const empty = z.object({}).strict();
+
+/** Rejects playbook slugs that do not exist. */
+const knownPlaybook = (b: { playbook_slug?: string | null }, ctx: z.RefinementCtx) => {
+  if (b.playbook_slug && !getPlaybook(b.playbook_slug)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["playbook_slug"],
+      message: "Unknown playbook. GET /playbooks lists them.",
+    });
+  }
+};
+export const topicCreateBody = topicCreateSchema.superRefine(knownPlaybook);
+export const topicUpdateBody = topicUpdateSchema.superRefine(knownPlaybook);
+
+/** One metric, or { metrics: [...] } for several. */
+const metricsBody = z.preprocess(
+  (v) => (v && typeof v === "object" && !("metrics" in v) ? { metrics: [v] } : v),
+  z.object({ metrics: z.array(metricPutSchema).min(1).max(100) }),
+);
 const linkContactBody = z.object({ contact_id: z.string().uuid() });
 
 function op<S extends z.ZodTypeAny>(def: {
@@ -57,14 +79,14 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 export const operations = {
   "topic.create": op({
     scope: "topics:write",
-    body: topicCreateSchema,
+    body: topicCreateBody,
     summary: (b) => `Crear tema "${b.title}" en ${b.area}`,
     apply: (tx, a, _p, b) => topics.createTopic(tx, a, b),
     status: 201,
   }),
   "topic.update": op({
     scope: "topics:write",
-    body: topicUpdateSchema,
+    body: topicUpdateBody,
     summary: (b, p) => `Editar tema ${p.id}: ${Object.keys(b).join(", ")}`,
     apply: (tx, a, p, b) => topics.updateTopic(tx, a, str(p.id), b),
   }),
@@ -187,6 +209,18 @@ export const operations = {
       await reminders.deleteReminder(tx, a, str(p.id));
       return { deleted: true };
     },
+  }),
+  "metric.put": op({
+    scope: "metrics:write",
+    body: metricsBody,
+    summary: (b) => {
+      const items = b.metrics as { label: string; period: string }[];
+      return `Cargar ${items.length} métrica(s): ${items
+        .slice(0, 3)
+        .map((m) => `${m.label} ${m.period}`)
+        .join(", ")}`;
+    },
+    apply: (tx, a, _p, b) => metricsRepo.putMetrics(tx, a, b.metrics),
   }),
   import: op({
     scope: "topics:write",

@@ -28,6 +28,19 @@ export default function ApiDocsPage() {
         </a>
         .
       </p>
+      <p className="mt-2 text-sm text-muted">
+        New here? Read the{" "}
+        <a
+          href="https://github.com/joamartinez-ai/aissistance/blob/main/docs/agents.md"
+          className="underline"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          agent quickstart
+        </a>{" "}
+        and start every session with <code>GET /me/context</code>. Topics with a{" "}
+        <code>playbook_slug</code> follow <code>GET /playbooks/&#123;slug&#125;</code>.
+      </p>
       <Card className="mt-4 text-sm">
         <ul className="list-disc space-y-1 pl-5">
           <li>

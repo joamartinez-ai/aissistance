@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { NotifyPrefs, ReminderCreate } from "@aissistance/core";
-import { asc, eq, inArray, or } from "drizzle-orm";
+import { asc, desc, eq, inArray, or } from "drizzle-orm";
 import type { Db, Tx } from "../db/client";
 import { reminders, tasks, telegramLinkCodes, users } from "../db/schema";
 import { logActivity } from "./activity";
@@ -25,7 +25,7 @@ export async function listTopicReminders(tx: Tx, topicId: string): Promise<Remin
         ? or(eq(reminders.topicId, topicId), inArray(reminders.taskId, taskIds))
         : eq(reminders.topicId, topicId),
     )
-    .orderBy(asc(reminders.remindAt), asc(reminders.leadDays));
+    .orderBy(desc(reminders.leadDays), asc(reminders.remindAt));
 }
 
 export function listReminders(tx: Tx) {

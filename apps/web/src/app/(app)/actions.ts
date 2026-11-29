@@ -33,6 +33,15 @@ function topicForm(fd: FormData): Record<string, unknown> {
     obj.recurrence_preset = undefined;
     obj.recurrence_custom = undefined;
   }
+  // Playbook fields arrive as attr__<key>; an emptied field removes the attribute.
+  const attributes: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (!k.startsWith("attr__")) continue;
+    obj[k] = undefined;
+    const value = String(v).trim();
+    attributes[k.slice(6)] = value === "" ? null : value;
+  }
+  if (Object.keys(attributes).length) obj.attributes = attributes;
   return obj;
 }
 

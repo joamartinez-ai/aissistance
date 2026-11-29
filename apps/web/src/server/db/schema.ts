@@ -3,6 +3,7 @@ import {
   boolean,
   integer,
   jsonb,
+  numeric,
   pgTable,
   text,
   timestamp,
@@ -252,4 +253,20 @@ export const telegramLinkCodes = pgTable("telegram_link_codes", {
   codeHash: text("code_hash").primaryKey(),
   userId: uuid("user_id").notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+export const metrics = pgTable("metrics", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  topicId: uuid("topic_id"),
+  key: text("key").notNull(),
+  label: text("label").notNull(),
+  period: text("period").notNull(),
+  value: numeric("value", { mode: "number" }).notNull(),
+  unit: text("unit").notNull().default("ARS"),
+  breakdown: jsonb("breakdown").$type<{ label: string; value: number }[]>().notNull().default([]),
+  note: text("note"),
+  writtenByTokenId: uuid("written_by_token_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

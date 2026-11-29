@@ -28,7 +28,8 @@ import { listContacts, listDocuments, listTopicContacts } from "@/server/repo/re
 import { getNotifySettings, listTopicReminders } from "@/server/repo/reminders";
 import { listTasks } from "@/server/repo/tasks";
 import { getTopic } from "@/server/repo/topics";
-import { parseRule } from "@aissistance/core";
+import { parseRule, playbookGaps } from "@aissistance/core";
+import { getPlaybook } from "@aissistance/playbooks";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -52,6 +53,15 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
     throw e;
   });
   const { topic } = data;
+  const playbook = getPlaybook(topic.playbookSlug);
+  const gaps = playbook
+    ? playbookGaps(playbook, {
+        attributes: topic.attributes,
+        blockKeys: data.blocks.map((b) => b.key),
+      })
+    : null;
+  const declared = new Set(playbook?.blocks.map((b) => b.key));
+  const extraBlocks = data.blocks.filter((b) => !declared.has(b.key));
   const rule = topic.recurrenceRule ? parseRule(topic.recurrenceRule) : null;
   const taskTitle = new Map(data.tasks.map((t) => [t.id, t.title]));
   const hasLeadReminders = data.reminders.some((r) => r.topicId === id && r.leadDays !== null);
@@ -116,9 +126,73 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
       </div>
       {topic.notes && <p className="mt-4 text-sm whitespace-pre-wrap">{topic.notes}</p>}
 
-      {data.blocks.length > 0 && (
+      {playbook && gaps && (
+        <Card className="mt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm">
+              <span className="text-muted">{m.playbooks.panel}:</span>{" "}
+              <strong>{playbook.title}</strong>
+            </p>
+            {gaps.fields.length + gaps.blocks.length > 0 ? (
+              <Badge tone="warn">{m.playbooks.gaps(gaps.fields.length + gaps.blocks.length)}</Badge>
+            ) : (
+              <Badge tone="ok">{m.playbooks.complete}</Badge>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-muted">{playbook.summary}</p>
+          {playbook.fields.length > 0 && (
+            <dl className="mt-3 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+              {playbook.fields.map((f) => {
+                const v = topic.attributes[f.key];
+                const filled = v !== undefined && v !== null && String(v).trim() !== "";
+                return (
+                  <div key={f.key} className="contents">
+                    <dt className="text-muted">{f.label}</dt>
+                    <dd>
+                      {filled ? (
+                        String(v)
+                      ) : f.required ? (
+                        <Link href={`/topics/${id}/edit`} className="text-warn underline">
+                          {m.playbooks.missing}
+                        </Link>
+                      ) : (
+                        <span className="text-muted">·</span>
+                      )}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+          )}
+        </Card>
+      )}
+
+      {(playbook?.blocks.length || data.blocks.length > 0) && (
         <div className="mt-6 space-y-4">
-          {data.blocks.map((b) => (
+          {playbook?.blocks.map((pb) => {
+            const b = data.blocks.find((x) => x.key === pb.key);
+            return b ? (
+              <BlockView
+                key={b.id}
+                block={b}
+                topicId={id}
+                topicTitle={topic.title}
+                tz={tz}
+                staleAfterDays={pb.stale_after_days}
+              />
+            ) : (
+              <div
+                key={pb.key}
+                className="rounded-xl border border-dashed border-line px-4 py-3 text-sm"
+              >
+                <p className="font-medium">
+                  {pb.title} {pb.required && <Badge tone="warn">{m.playbooks.required}</Badge>}
+                </p>
+                <p className="text-xs text-muted">{m.playbooks.missingBlock}</p>
+              </div>
+            );
+          })}
+          {extraBlocks.map((b) => (
             <BlockView key={b.id} block={b} topicId={id} topicTitle={topic.title} tz={tz} />
           ))}
         </div>

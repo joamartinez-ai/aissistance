@@ -1,8 +1,10 @@
+import { MetricCards } from "@/components/metric-cards";
 import { TopicList } from "@/components/topic-list";
 import { Empty } from "@/components/ui";
 import { m } from "@/i18n";
 import { requireUser } from "@/server/auth/current-user";
 import { withUser } from "@/server/db/client";
+import { metricSeries } from "@/server/repo/metrics";
 import { listTags, listTopics } from "@/server/repo/topics";
 import { AREA_SLUGS, type AreaSlug, TOPIC_STATUSES, sortByUrgency } from "@aissistance/core";
 import Link from "next/link";
@@ -21,9 +23,10 @@ export default async function AreaPage({
   const area = slug as AreaSlug;
   const user = await requireUser();
   const validStatus = TOPIC_STATUSES.includes(status as never) ? status : undefined;
-  const { topics, tags } = await withUser(user.id, async (tx) => ({
+  const { topics, tags, metrics } = await withUser(user.id, async (tx) => ({
     topics: await listTopics(tx, { area, status: validStatus, tag }),
     tags: await listTags(tx),
+    metrics: area === "finance" ? await metricSeries(tx) : [],
   }));
   const chip = (label: string, href: string, active: boolean) => (
     <Link
@@ -53,6 +56,14 @@ export default async function AreaPage({
           {m.home.newTopic}
         </Link>
       </div>
+      {area === "finance" && (
+        <section className="mt-4">
+          <h2 className="mb-2 text-sm font-semibold tracking-wide text-muted uppercase">
+            {m.metrics.title}
+          </h2>
+          <MetricCards series={metrics} />
+        </section>
+      )}
       <div className="mt-4 flex flex-wrap gap-2">
         {chip(m.common.all, q(undefined, tag), !validStatus)}
         {TOPIC_STATUSES.map((s) => chip(m.topic.statuses[s], q(s, tag), validStatus === s))}
