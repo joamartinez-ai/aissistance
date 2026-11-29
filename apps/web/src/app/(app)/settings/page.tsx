@@ -1,17 +1,28 @@
+import { calendarDisableAction, telegramUnlinkAction } from "@/app/(app)/notify-actions";
 import { revokeTokenAction } from "@/app/(app)/settings-actions";
 import { ConfirmButton } from "@/components/action-form";
+import {
+  CalendarButton,
+  NotifyPrefsForm,
+  TelegramLinkButton,
+  TestNotificationButton,
+} from "@/components/notify-forms";
 import { ProfileForm, TokenForm } from "@/components/settings-forms";
 import { Badge, Card, SectionTitle } from "@/components/ui";
 import { m } from "@/i18n";
 import { formatDateTime } from "@/lib/format";
 import { requireUser } from "@/server/auth/current-user";
 import { withUser } from "@/server/db/client";
+import { env } from "@/server/env";
+import { getNotifySettings } from "@/server/repo/reminders";
 import { listTokenActivity, listTokens } from "@/server/repo/tokens";
 import Link from "next/link";
 
 export default async function SettingsPage() {
   const user = await requireUser();
   const tz = user.timezone;
+  const notify = await withUser(user.id, (tx) => getNotifySettings(tx, user.id));
+  const { TELEGRAM_BOT_USERNAME, TELEGRAM_BOT_TOKEN } = env();
   const tokens = await withUser(user.id, async (tx) => {
     const rows = await listTokens(tx);
     return Promise.all(
@@ -26,6 +37,58 @@ export default async function SettingsPage() {
       <Card>
         <ProfileForm name={user.name ?? ""} timezone={user.timezone} />
       </Card>
+
+      <SectionTitle>{m.notify.title}</SectionTitle>
+      <p className="mb-3 text-sm text-muted">{m.notify.intro}</p>
+      <Card>
+        <NotifyPrefsForm
+          channels={notify.notifyChannels}
+          leadDays={notify.defaultLeadDays}
+          hour={notify.notifyHour}
+          telegramLinked={notify.telegramLinked}
+        />
+        <div className="mt-4 border-t border-line pt-4">
+          <TestNotificationButton />
+        </div>
+      </Card>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <Card>
+          <p className="font-medium">{m.notify.telegram}</p>
+          {notify.telegramLinked ? (
+            <div className="mt-2 flex items-center gap-3 text-sm">
+              <Badge tone="ok">{m.notify.telegramLinked}</Badge>
+              <form action={telegramUnlinkAction}>
+                <button type="submit" className="text-muted underline">
+                  {m.notify.telegramUnlink}
+                </button>
+              </form>
+            </div>
+          ) : TELEGRAM_BOT_TOKEN && TELEGRAM_BOT_USERNAME ? (
+            <div className="mt-2">
+              <TelegramLinkButton botUsername={TELEGRAM_BOT_USERNAME} />
+            </div>
+          ) : (
+            <p className="mt-2 text-sm text-muted">{m.notify.telegramMissing}</p>
+          )}
+        </Card>
+        <Card>
+          <p className="font-medium">{m.notify.calendar}</p>
+          <p className="mt-1 mb-3 text-sm text-muted">{m.notify.calendarIntro}</p>
+          {notify.calendarEnabled && (
+            <p className="mb-2 text-sm">
+              <Badge tone="ok">{m.notify.calendarActive}</Badge>
+            </p>
+          )}
+          <CalendarButton enabled={notify.calendarEnabled} />
+          {notify.calendarEnabled && (
+            <form action={calendarDisableAction} className="mt-2">
+              <button type="submit" className="text-sm text-muted underline">
+                {m.notify.calendarDisable}
+              </button>
+            </form>
+          )}
+        </Card>
+      </div>
 
       <SectionTitle
         action={

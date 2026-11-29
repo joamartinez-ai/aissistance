@@ -187,6 +187,8 @@ export const es = {
     card: "Parece un número de tarjeta. No lo guardes acá.",
     unknownField: "Campo no permitido.",
     generic: "Revisá este valor.",
+    rule: "Regla no válida. Usá FREQ=DAILY, WEEKLY, MONTHLY o YEARLY y, si querés, INTERVAL=n.",
+    reminderWhen: "Indicá los días antes o una fecha y hora.",
   },
   activity: {
     by: "por",
@@ -218,6 +220,8 @@ export const es = {
       "block.update": "actualizó un bloque",
       "block.delete": "quitó un bloque",
       "block.choose": "eligió una opción",
+      "reminder.create": "agregó un aviso",
+      "reminder.delete": "quitó un aviso",
     } as Record<string, string>,
   },
   accounts: {
@@ -299,6 +303,81 @@ export const es = {
       rejected: "Rechazada",
       failed: "Falló",
     },
+  },
+  recurrence: {
+    label: "Se repite",
+    none: "No se repite",
+    custom: "Otra regla (RRULE)",
+    customHint: "Ej.: FREQ=MONTHLY;INTERVAL=4. Si la completás, reemplaza la opción de arriba.",
+    anchor: "Cómo se cuenta",
+    anchors: {
+      completion: "Desde la última vez que lo hice",
+      schedule: "Fecha fija en el calendario",
+    },
+    describe: (freq: string, n: number) => {
+      const unit: Record<string, [string, string]> = {
+        DAILY: ["día", "días"],
+        WEEKLY: ["semana", "semanas"],
+        MONTHLY: ["mes", "meses"],
+        YEARLY: ["año", "años"],
+      };
+      const [one, many] = unit[freq] ?? [freq, freq];
+      return n === 1 ? `Cada ${one}` : `Cada ${n} ${many}`;
+    },
+  },
+  reminders: {
+    title: "Avisos",
+    defaults: (days: readonly number[]) =>
+      days.length
+        ? `Por defecto: ${days.map((d) => (d === 0 ? "el mismo día" : d === 1 ? "1 día antes" : `${d} días antes`)).join(" y ")}.`
+        : "Sin avisos por defecto.",
+    noDue: "Este tema no tiene fecha, así que solo avisan los recordatorios con fecha fija.",
+    leadDays: (d: number) =>
+      d === 0 ? "El mismo día" : d === 1 ? "1 día antes" : `${d} días antes`,
+    at: "El",
+    onTask: "Tarea",
+    add: "Agregar aviso",
+    daysBefore: "Días antes",
+    orAt: "o en una fecha y hora",
+    note: "Nota (opcional)",
+    remove: "Quitar",
+    channels: { email: "Correo", telegram: "Telegram" } as Record<string, string>,
+  },
+  notify: {
+    title: "Notificaciones",
+    intro:
+      "Te avisamos antes de que venzan tus temas y tareas. Los avisos que caen a la misma hora llegan juntos en un solo mensaje.",
+    channels: "Canales",
+    leadDays: "Avisar por defecto (días antes, separados por coma)",
+    hour: "Hora de los avisos",
+    save: "Guardar notificaciones",
+    test: "Enviarme un aviso de prueba",
+    testSent: "Listo, revisá tus canales.",
+    telegram: "Telegram",
+    telegramLinked: "Vinculado.",
+    telegramUnlink: "Desvincular",
+    telegramLink: "Vincular Telegram",
+    telegramSteps: (code: string) =>
+      `Abrí el bot y enviá /start ${code}. El código vence en 15 minutos.`,
+    telegramOpen: "Abrir el bot",
+    telegramMissing:
+      "Telegram no está configurado en este servidor (falta TELEGRAM_BOT_TOKEN y TELEGRAM_BOT_USERNAME).",
+    calendar: "Calendario",
+    calendarIntro:
+      "Suscribite desde Google Calendar, Apple o Outlook con esta dirección privada. Incluye vencimientos, tareas con fecha y turnos.",
+    calendarCreate: "Crear dirección del calendario",
+    calendarRotate: "Generar una nueva (la anterior deja de funcionar)",
+    calendarDisable: "Desactivar",
+    calendarCopy: "Copiá la dirección ahora. No se vuelve a mostrar.",
+    calendarActive: "Activo. Si perdiste la dirección, generá una nueva.",
+    subject: (n: number, first: string) =>
+      n === 1 ? `Recordatorio: ${first}` : `Tenés ${n} recordatorios`,
+    intro2: "Esto es lo que se viene:",
+    reminderAt: "Recordatorio",
+    open: "Abrir",
+    footer: "Cambiá cuándo y por dónde te avisamos en Ajustes.",
+    testSubject: "Aviso de prueba",
+    testBody: "Si ves esto, los avisos de aissistance llegan a este canal.",
   },
   search: {
     title: "Buscar",

@@ -30,6 +30,8 @@ export default async function EditTopicPage({ params }: { params: Promise<{ id: 
           tags: topic.tags,
           next_due_at: dateInputValue(topic.nextDueAt, user.timezone),
           last_done_at: dateInputValue(topic.lastDoneAt, user.timezone),
+          recurrence_rule: topic.recurrenceRule,
+          recurrence_anchor: topic.recurrenceAnchor,
         }}
       />
     </div>

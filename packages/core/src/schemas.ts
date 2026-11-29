@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AREA_SLUGS } from "./areas";
+import { RuleError, normalizeRule } from "./recurrence";
 
 /** Treats "" and null as "not provided", which is what HTML forms send for empty fields. */
 const blankToUndef = (v: unknown) => (v === "" || v === null ? undefined : v);
@@ -9,6 +10,19 @@ const clearable = <T extends z.ZodTypeAny>(s: T) =>
   z.preprocess((v) => (v === "" ? null : v), s.nullable().optional());
 
 const text = (max: number) => z.string().trim().max(max);
+
+/** A supported RRULE, stored in canonical form. */
+const recurrenceRule = text(500).transform((v, ctx) => {
+  try {
+    return normalizeRule(v);
+  } catch (e) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: e instanceof RuleError ? e.message : "invalid recurrence rule",
+    });
+    return z.NEVER;
+  }
+});
 /**
  * Accepts ISO timestamps or plain dates. A plain date ("2026-12-10") becomes noon UTC, which
  * is the same calendar day in every timezone from UTC-11 to UTC+11.
@@ -48,7 +62,7 @@ export const topicCreateSchema = z.object({
   status: z.enum(TOPIC_STATUSES).default("active"),
   tags: tags.default([]),
   next_due_at: optional(isoDate),
-  recurrence_rule: optional(text(500)),
+  recurrence_rule: optional(recurrenceRule),
   recurrence_anchor: z.enum(["completion", "schedule"]).default("completion"),
   playbook_slug: optional(text(120)),
   attributes: z.record(z.unknown()).default({}),
@@ -63,7 +77,7 @@ export const topicUpdateSchema = z.object({
   tags: tags.optional(),
   next_due_at: clearable(isoDate),
   last_done_at: clearable(isoDate),
-  recurrence_rule: clearable(text(500)),
+  recurrence_rule: clearable(recurrenceRule),
   recurrence_anchor: z.enum(["completion", "schedule"]).optional(),
   playbook_slug: clearable(text(120)),
   attributes: z.record(z.unknown()).optional(),

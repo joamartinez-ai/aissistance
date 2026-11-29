@@ -1,7 +1,7 @@
 /** Minimal iCalendar (RFC 5545) helpers for single events and feeds. */
 
 const esc = (s: string) =>
-  s.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, ";");
+  s.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
 
 const stamp = (d: Date) =>
   d
