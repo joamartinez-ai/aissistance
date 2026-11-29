@@ -1,4 +1,4 @@
-import { integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -27,5 +27,111 @@ export const areas = pgTable("areas", {
   slug: text("slug").notNull(),
   icon: text("icon").notNull(),
   sortOrder: integer("sort_order").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type Link = { label: string; url: string };
+
+export const topics = pgTable("topics", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  areaId: uuid("area_id").notNull(),
+  title: text("title").notNull(),
+  notes: text("notes"),
+  status: text("status").notNull().default("active"),
+  tags: text("tags").array().notNull().default([]),
+  recurrenceRule: text("recurrence_rule"),
+  recurrenceAnchor: text("recurrence_anchor").notNull().default("completion"),
+  nextDueAt: timestamp("next_due_at", { withTimezone: true }),
+  lastDoneAt: timestamp("last_done_at", { withTimezone: true }),
+  playbookSlug: text("playbook_slug"),
+  attributes: jsonb("attributes").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const tasks = pgTable("tasks", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  topicId: uuid("topic_id").notNull(),
+  title: text("title").notNull(),
+  status: text("status").notNull().default("todo"),
+  dueAt: timestamp("due_at", { withTimezone: true }),
+  assignee: text("assignee").notNull().default("user"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const entries = pgTable("entries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  topicId: uuid("topic_id").notNull(),
+  kind: text("kind").notNull().default("note"),
+  occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+  summary: text("summary").notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+  links: jsonb("links").$type<Link[]>().notNull().default([]),
+  completesCycle: boolean("completes_cycle").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const contacts = pgTable("contacts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  name: text("name").notNull(),
+  kind: text("kind").notNull().default("provider"),
+  specialty: text("specialty"),
+  address: text("address"),
+  phone: text("phone"),
+  email: text("email"),
+  url: text("url"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const topicContacts = pgTable("topic_contacts", {
+  userId: uuid("user_id").notNull(),
+  topicId: uuid("topic_id").notNull(),
+  contactId: uuid("contact_id").notNull(),
+});
+
+export const accountRefs = pgTable("account_refs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  provider: text("provider").notNull(),
+  usernameHint: text("username_hint"),
+  url: text("url"),
+  status: text("status").notNull().default("exists"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const documents = pgTable("documents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  topicId: uuid("topic_id").notNull(),
+  title: text("title").notNull(),
+  url: text("url").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const activityLog = pgTable("activity_log", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  actorType: text("actor_type").notNull(),
+  actorTokenId: uuid("actor_token_id"),
+  actorLabel: text("actor_label").notNull(),
+  action: text("action").notNull(),
+  targetType: text("target_type").notNull(),
+  targetId: uuid("target_id"),
+  topicId: uuid("topic_id"),
+  diff: jsonb("diff").$type<Record<string, unknown>>().notNull().default({}),
+  reason: text("reason"),
+  sourceUrl: text("source_url"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
