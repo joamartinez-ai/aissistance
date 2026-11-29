@@ -9,7 +9,20 @@ timelines of what happened, what is due next, and reminders.
 - Recurrence first: medical check-ups, renewals, vaccinations, taxes.
 - Privacy first: never stores passwords; each user's data is isolated with Postgres RLS.
 
-> Status: early MVP under construction. See the milestones in GitHub.
+> Status: MVP. See the milestones in GitHub.
+
+## What it does
+
+- **Areas and topics**: Health, Paperwork, Finance, Home, Vehicles and Pets, each with topics
+  that have tasks, a timeline, contacts, documents and accounts (never passwords).
+- **Recurrence and reminders**: cycles such as "every 6 months", reminders by email or
+  Telegram, and a private calendar feed.
+- **Adaptive blocks**: agents fill typed blocks (ranked provider options, booking buttons,
+  appointments, requirements) and the app renders them safely.
+- **Playbooks**: instructions agents follow for common topics (specialist appointments,
+  government procedures, monthly finance summaries...), and the app shows what is missing.
+- **Agent API**: scoped tokens, optional approval of every change, idempotent writes and an
+  OpenAPI spec. Start with [docs/agents.md](docs/agents.md).
 
 ## Stack
 
@@ -23,7 +36,7 @@ Tailwind CSS. Deployed on Vercel.
 | `apps/web` | Next.js app: UI, REST API, migrations |
 | `packages/core` | Domain logic shared by the app and future tools |
 | `packages/playbooks` | Predefined skills agents can follow |
-| `docs/` | Design document, backlog, deploy guide |
+| `docs/` | Design notes, agent quickstart, deploy guide |
 
 ## Getting started
 

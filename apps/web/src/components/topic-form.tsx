@@ -18,6 +18,17 @@ export type TopicFormValues = {
   last_done_at?: string;
   recurrence_rule?: string | null;
   recurrence_anchor?: string;
+  playbook_slug?: string | null;
+  attributes?: Record<string, unknown>;
+};
+
+export type PlaybookOption = { slug: string; title: string; area: string };
+export type PlaybookFieldDef = {
+  key: string;
+  label: string;
+  type: "text" | "date" | "number" | "url";
+  required: boolean;
+  hint?: string;
 };
 
 function describe(rule: string) {
@@ -25,7 +36,17 @@ function describe(rule: string) {
   return m.recurrence.describe(r.freq, r.interval);
 }
 
-export function TopicForm({ values, cancelHref }: { values: TopicFormValues; cancelHref: string }) {
+export function TopicForm({
+  values,
+  cancelHref,
+  playbooks = [],
+  fields = [],
+}: {
+  values: TopicFormValues;
+  cancelHref: string;
+  playbooks?: PlaybookOption[];
+  fields?: PlaybookFieldDef[];
+}) {
   const editing = Boolean(values.id);
   const isPreset =
     !values.recurrence_rule || (RULE_PRESETS as readonly string[]).includes(values.recurrence_rule);
@@ -81,6 +102,47 @@ export function TopicForm({ values, cancelHref }: { values: TopicFormValues; can
             </div>
           )}
         </div>
+        {playbooks.length > 0 && (
+          <div>
+            <Label htmlFor="playbook_slug">{m.playbooks.label}</Label>
+            <Select
+              id="playbook_slug"
+              name="playbook_slug"
+              defaultValue={values.playbook_slug ?? ""}
+            >
+              <option value="">{m.playbooks.none}</option>
+              {playbooks.map((p) => (
+                <option key={p.slug} value={p.slug}>
+                  {p.title} ({m.areas[p.area as keyof typeof m.areas] ?? p.area})
+                </option>
+              ))}
+            </Select>
+            <p className="mt-1 text-xs text-muted">{m.playbooks.hint}</p>
+            <FieldError name="playbook_slug" />
+          </div>
+        )}
+        {fields.length > 0 && (
+          <fieldset className="grid gap-4 sm:grid-cols-2">
+            <legend className="mb-1 text-sm font-medium">{m.playbooks.fieldsTitle}</legend>
+            {fields.map((f) => (
+              <div key={f.key}>
+                <Label htmlFor={`attr__${f.key}`}>
+                  {f.label}
+                  {f.required && (
+                    <span className="font-normal text-muted"> ({m.playbooks.required})</span>
+                  )}
+                </Label>
+                <Input
+                  id={`attr__${f.key}`}
+                  name={`attr__${f.key}`}
+                  type={f.type === "url" ? "url" : f.type}
+                  defaultValue={String(values.attributes?.[f.key] ?? "")}
+                  placeholder={f.hint}
+                />
+              </div>
+            ))}
+          </fieldset>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="recurrence_preset">{m.recurrence.label}</Label>

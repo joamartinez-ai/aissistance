@@ -110,6 +110,25 @@ export const ROUTES: Route[] = [
     summary: "Remove a reminder",
     operation: "reminder.delete",
   },
+  {
+    method: "get",
+    path: "/playbooks",
+    summary: "List playbooks: how to handle each kind of topic (blocks, fields, metrics)",
+  },
+  {
+    method: "get",
+    path: "/playbooks/{slug}",
+    summary: "Get a playbook with its instructions for agents",
+  },
+  { method: "get", path: "/metrics", summary: "List metrics (filter with ?key= and ?topic_id=)" },
+  {
+    method: "post",
+    path: "/metrics",
+    summary: "Save monthly metrics such as spend.total for 2026-11",
+    description:
+      "Send one metric or { metrics: [...] }. The same key and period replaces the previous value.",
+    operation: "metric.put",
+  },
   { method: "get", path: "/accounts", summary: "List accounts (never secrets)" },
   { method: "post", path: "/accounts", summary: "Add an account", operation: "account.create" },
   {

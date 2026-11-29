@@ -1,7 +1,13 @@
-import type { AreaSlug, TopicCreate, TopicUpdate } from "@aissistance/core";
+import {
+  type AreaSlug,
+  type TopicCreate,
+  type TopicUpdate,
+  normalizeRule,
+} from "@aissistance/core";
+import { getPlaybook } from "@aissistance/playbooks";
 import { and, arrayContains, asc, desc, eq, ilike, ne, or, sql } from "drizzle-orm";
 import type { Tx } from "../db/client";
-import { areas, topics } from "../db/schema";
+import { areas, reminders, topics } from "../db/schema";
 import { diffOf, logActivity } from "./activity";
 import { type Actor, NotFoundError, assertId } from "./actor";
 
@@ -72,6 +78,14 @@ async function areaId(tx: Tx, slug: AreaSlug): Promise<string> {
 }
 
 export async function createTopic(tx: Tx, actor: Actor, input: TopicCreate): Promise<TopicRow> {
+  // A playbook brings its suggested cycle and reminders unless the caller set them.
+  const playbook = getPlaybook(input.playbook_slug);
+  const rule =
+    input.recurrence_rule ?? (playbook?.recurrence ? normalizeRule(playbook.recurrence) : null);
+  const anchor =
+    input.recurrence_rule === undefined && playbook?.recurrence
+      ? playbook.recurrence_anchor
+      : input.recurrence_anchor;
   const [row] = await tx
     .insert(topics)
     .values({
@@ -82,10 +96,12 @@ export async function createTopic(tx: Tx, actor: Actor, input: TopicCreate): Pro
       status: input.status,
       tags: input.tags,
       nextDueAt: input.next_due_at ?? null,
-      recurrenceRule: input.recurrence_rule ?? null,
-      recurrenceAnchor: input.recurrence_anchor,
+      recurrenceRule: rule,
+      recurrenceAnchor: anchor,
       playbookSlug: input.playbook_slug ?? null,
-      attributes: input.attributes,
+      attributes: Object.fromEntries(
+        Object.entries(input.attributes).filter(([, v]) => v !== null),
+      ),
     })
     .returning({ id: topics.id });
   if (!row) throw new Error("insert failed");
@@ -96,6 +112,15 @@ export async function createTopic(tx: Tx, actor: Actor, input: TopicCreate): Pro
     topicId: row.id,
     diff: { title: input.title, area: input.area },
   });
+  if (playbook?.reminder_lead_days?.length) {
+    await tx.insert(reminders).values(
+      playbook.reminder_lead_days.map((leadDays) => ({
+        userId: actor.userId,
+        topicId: row.id,
+        leadDays,
+      })),
+    );
+  }
   return getTopic(tx, row.id);
 }
 
@@ -116,7 +141,14 @@ export async function updateTopic(
     recurrenceRule: patch.recurrence_rule,
     recurrenceAnchor: patch.recurrence_anchor,
     playbookSlug: patch.playbook_slug,
-    attributes: patch.attributes,
+    // Attributes merge: a key set to null is removed, other keys are kept.
+    attributes: patch.attributes
+      ? Object.fromEntries(
+          Object.entries({ ...before.attributes, ...patch.attributes }).filter(
+            ([, v]) => v !== null,
+          ),
+        )
+      : undefined,
   };
   if (patch.area && patch.area !== before.areaSlug) values.areaId = await areaId(tx, patch.area);
   const diff = diffOf(before as unknown as Record<string, unknown>, values);

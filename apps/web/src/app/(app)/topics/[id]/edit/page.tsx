@@ -5,6 +5,7 @@ import { requireUser } from "@/server/auth/current-user";
 import { withUser } from "@/server/db/client";
 import { NotFoundError } from "@/server/repo/actor";
 import { getTopic } from "@/server/repo/topics";
+import { PLAYBOOKS, getPlaybook } from "@aissistance/playbooks";
 import { notFound } from "next/navigation";
 
 export default async function EditTopicPage({ params }: { params: Promise<{ id: string }> }) {
@@ -32,7 +33,11 @@ export default async function EditTopicPage({ params }: { params: Promise<{ id: 
           last_done_at: dateInputValue(topic.lastDoneAt, user.timezone),
           recurrence_rule: topic.recurrenceRule,
           recurrence_anchor: topic.recurrenceAnchor,
+          playbook_slug: topic.playbookSlug,
+          attributes: topic.attributes,
         }}
+        playbooks={PLAYBOOKS.map((p) => ({ slug: p.slug, title: p.title, area: p.area }))}
+        fields={getPlaybook(topic.playbookSlug)?.fields ?? []}
       />
     </div>
   );
