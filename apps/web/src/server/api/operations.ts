@@ -1,0 +1,159 @@
+import {
+  type Scope,
+  accountSchema,
+  contactSchema,
+  documentSchema,
+  entryCreateSchema,
+  taskCreateSchema,
+  taskUpdateSchema,
+  topicCreateSchema,
+  topicUpdateSchema,
+} from "@aissistance/core";
+import { z } from "zod";
+import type { Tx } from "../db/client";
+import type { Actor } from "../repo/actor";
+import * as entries from "../repo/entries";
+import { importRows, importSchema } from "../repo/import";
+import * as ref from "../repo/reference";
+import * as tasks from "../repo/tasks";
+import * as topics from "../repo/topics";
+
+type Params = Record<string, string>;
+
+export type Operation = {
+  scope: Scope;
+  /** Validates the request body. */
+  body: z.ZodTypeAny;
+  /** Human summary shown in the proposals inbox. */
+  summary: (body: Record<string, unknown>, params: Params) => string;
+  apply: (tx: Tx, actor: Actor, params: Params, body: never) => Promise<unknown>;
+  /** HTTP status on success. */
+  status?: number;
+  /** When true for a body, the request runs directly even for propose tokens (dry runs). */
+  directIf?: (body: Record<string, unknown>) => boolean;
+};
+
+const empty = z.object({}).strict();
+const linkContactBody = z.object({ contact_id: z.string().uuid() });
+
+function op<S extends z.ZodTypeAny>(def: {
+  scope: Scope;
+  body: S;
+  summary: (body: z.infer<S>, params: Params) => string;
+  apply: (tx: Tx, actor: Actor, params: Params, body: z.infer<S>) => Promise<unknown>;
+  status?: number;
+  directIf?: (body: z.infer<S>) => boolean;
+}): Operation {
+  return def as unknown as Operation;
+}
+
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+export const operations = {
+  "topic.create": op({
+    scope: "topics:write",
+    body: topicCreateSchema,
+    summary: (b) => `Crear tema "${b.title}" en ${b.area}`,
+    apply: (tx, a, _p, b) => topics.createTopic(tx, a, b),
+    status: 201,
+  }),
+  "topic.update": op({
+    scope: "topics:write",
+    body: topicUpdateSchema,
+    summary: (b, p) => `Editar tema ${p.id}: ${Object.keys(b).join(", ")}`,
+    apply: (tx, a, p, b) => topics.updateTopic(tx, a, str(p.id), b),
+  }),
+  "topic.delete": op({
+    scope: "topics:write",
+    body: empty,
+    summary: (_b, p) => `Eliminar tema ${p.id}`,
+    apply: async (tx, a, p) => {
+      await topics.deleteTopic(tx, a, str(p.id));
+      return { deleted: true };
+    },
+  }),
+  "task.create": op({
+    scope: "tasks:write",
+    body: taskCreateSchema,
+    summary: (b) => `Agregar tarea "${b.title}"`,
+    apply: (tx, a, p, b) => tasks.createTask(tx, a, str(p.id), b),
+    status: 201,
+  }),
+  "task.update": op({
+    scope: "tasks:write",
+    body: taskUpdateSchema,
+    summary: (b, p) => `Editar tarea ${p.id}: ${Object.keys(b).join(", ")}`,
+    apply: (tx, a, p, b) => tasks.updateTask(tx, a, str(p.id), b),
+  }),
+  "task.delete": op({
+    scope: "tasks:write",
+    body: empty,
+    summary: (_b, p) => `Eliminar tarea ${p.id}`,
+    apply: async (tx, a, p) => {
+      await tasks.deleteTask(tx, a, str(p.id));
+      return { deleted: true };
+    },
+  }),
+  "entry.create": op({
+    scope: "entries:write",
+    body: entryCreateSchema,
+    summary: (b) => `Registrar: ${b.summary.slice(0, 120)}`,
+    apply: (tx, a, p, b) => entries.createEntry(tx, a, str(p.id), b),
+    status: 201,
+  }),
+  "account.create": op({
+    scope: "reference:write",
+    body: accountSchema,
+    summary: (b) => `Agregar cuenta ${b.provider} (${b.status})`,
+    apply: (tx, a, _p, b) => ref.upsertAccount(tx, a, b),
+    status: 201,
+  }),
+  "account.update": op({
+    scope: "reference:write",
+    body: accountSchema,
+    summary: (b) => `Editar cuenta ${b.provider}`,
+    apply: (tx, a, p, b) => ref.upsertAccount(tx, a, b, str(p.id)),
+  }),
+  "contact.create": op({
+    scope: "reference:write",
+    body: contactSchema,
+    summary: (b) => `Agregar contacto ${b.name}`,
+    apply: (tx, a, _p, b) => ref.upsertContact(tx, a, b),
+    status: 201,
+  }),
+  "contact.update": op({
+    scope: "reference:write",
+    body: contactSchema,
+    summary: (b) => `Editar contacto ${b.name}`,
+    apply: (tx, a, p, b) => ref.upsertContact(tx, a, b, str(p.id)),
+  }),
+  "topic.link_contact": op({
+    scope: "reference:write",
+    body: linkContactBody,
+    summary: (b, p) => `Vincular contacto ${b.contact_id} al tema ${p.id}`,
+    apply: async (tx, a, p, b) => {
+      await ref.linkContact(tx, a, str(p.id), b.contact_id);
+      return { linked: true };
+    },
+  }),
+  "document.create": op({
+    scope: "reference:write",
+    body: documentSchema,
+    summary: (b) => `Agregar documento ${b.title}`,
+    apply: (tx, a, p, b) => ref.createDocument(tx, a, str(p.id), b),
+    status: 201,
+  }),
+  import: op({
+    scope: "topics:write",
+    body: importSchema,
+    summary: (b) => `Importar ${b.topics.length} temas`,
+    apply: (tx, a, _p, b) => importRows(tx, a, b),
+    directIf: (b) => b.dry_run,
+  }),
+} satisfies Record<string, Operation>;
+
+export type OperationName = keyof typeof operations;
+
+export function getOperation(name: string): Operation | undefined {
+  return (operations as Record<string, Operation>)[name];
+}

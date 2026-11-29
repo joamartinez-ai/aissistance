@@ -10,7 +10,7 @@ export function TaskAddForm({ topicId }: { topicId: string }) {
     <ActionForm
       action={createTaskAction}
       resetOnSuccess
-      className="flex flex-wrap items-start gap-2"
+      className="grid items-start gap-2 sm:grid-cols-[1fr_auto_auto_auto]"
     >
       <input type="hidden" name="topic_id" value={topicId} />
       <div>

@@ -4,13 +4,17 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 const links = [
-  { href: "/", label: m.nav.home },
   { href: "/accounts", label: m.nav.accounts },
   { href: "/contacts", label: m.nav.contacts },
   { href: "/search", label: m.nav.search },
+  { href: "/settings", label: m.nav.settings },
 ];
 
-export function AppShell({ children, email }: { children: ReactNode; email: string }) {
+export function AppShell({
+  children,
+  email,
+  pending = 0,
+}: { children: ReactNode; email: string; pending?: number }) {
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-10 border-b border-line bg-bg/90 backdrop-blur">
@@ -20,7 +24,15 @@ export function AppShell({ children, email }: { children: ReactNode; email: stri
               {m.app.name}
             </Link>
             <nav className="flex gap-4 overflow-x-auto text-sm text-muted">
-              {links.slice(1).map((l) => (
+              <Link href="/inbox" className="whitespace-nowrap hover:text-ink">
+                {m.nav.inbox}
+                {pending > 0 && (
+                  <span className="ml-1 rounded-full bg-accent px-1.5 text-xs text-accent-ink">
+                    {pending}
+                  </span>
+                )}
+              </Link>
+              {links.map((l) => (
                 <Link key={l.href} href={l.href} className="whitespace-nowrap hover:text-ink">
                   {l.label}
                 </Link>

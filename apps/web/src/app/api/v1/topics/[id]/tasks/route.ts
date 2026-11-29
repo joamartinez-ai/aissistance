@@ -1,0 +1,11 @@
+import { readRoute, writeRoute } from "@/server/api/handler";
+import { listTasks } from "@/server/repo/tasks";
+import { getTopic } from "@/server/repo/topics";
+
+export const dynamic = "force-dynamic";
+
+export const GET = readRoute(async (tx, { params }) => {
+  await getTopic(tx, params.id ?? "");
+  return listTasks(tx, params.id ?? "");
+});
+export const POST = writeRoute("task.create");
