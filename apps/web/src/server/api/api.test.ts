@@ -5,49 +5,14 @@ import { GET as getProposalRoute } from "@/app/api/v1/proposals/[id]/route";
 import { POST as postEntry } from "@/app/api/v1/topics/[id]/entries/route";
 import { GET as getTopicRoute } from "@/app/api/v1/topics/[id]/route";
 import { GET as listTopicsRoute, POST as postTopic } from "@/app/api/v1/topics/route";
+import { ALL, noParams, req, tokenFor, withId } from "@/test/api";
 import { makeUser } from "@/test/helpers";
-import type { Scope } from "@aissistance/core";
 import { afterAll, describe, expect, it } from "vitest";
 import { closeDb, withUser } from "../db/client";
 import { listTopicActivity } from "../repo/activity";
 import { approveProposal } from "../repo/proposals";
-import { createToken } from "../repo/tokens";
 
 afterAll(closeDb);
-
-const ALL: Scope[] = ["read", "topics:write", "tasks:write", "entries:write", "reference:write"];
-
-async function tokenFor(
-  userId: string,
-  opts: { scopes?: Scope[]; autonomy?: "direct" | "propose"; writesPerMinute?: number } = {},
-) {
-  const { secret } = await withUser(userId, (tx) =>
-    createToken(
-      tx,
-      { type: "user", userId, label: "me" },
-      {
-        name: "Test agent",
-        scopes: opts.scopes ?? ALL,
-        autonomy: opts.autonomy ?? "direct",
-        writesPerMinute: opts.writesPerMinute,
-      },
-    ),
-  );
-  return secret;
-}
-
-function req(path: string, secret?: string, init: RequestInit & { json?: unknown } = {}) {
-  const headers = new Headers(init.headers);
-  if (secret) headers.set("authorization", `Bearer ${secret}`);
-  if (init.json !== undefined) headers.set("content-type", "application/json");
-  return new Request(`http://localhost/api/v1${path}`, {
-    ...init,
-    headers,
-    body: init.json !== undefined ? JSON.stringify(init.json) : init.body,
-  });
-}
-const noParams = { params: Promise.resolve({}) };
-const withId = (id: string) => ({ params: Promise.resolve({ id }) });
 
 describe("agent API", () => {
   it("rejects missing and unknown tokens", async () => {

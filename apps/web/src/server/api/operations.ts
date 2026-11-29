@@ -1,6 +1,8 @@
 import {
   type Scope,
   accountSchema,
+  blockChooseSchema,
+  blockPutSchema,
   contactSchema,
   documentSchema,
   entryCreateSchema,
@@ -12,6 +14,7 @@ import {
 import { z } from "zod";
 import type { Tx } from "../db/client";
 import type { Actor } from "../repo/actor";
+import * as blocks from "../repo/blocks";
 import * as entries from "../repo/entries";
 import { importRows, importSchema } from "../repo/import";
 import * as ref from "../repo/reference";
@@ -142,6 +145,27 @@ export const operations = {
     summary: (b) => `Agregar documento ${b.title}`,
     apply: (tx, a, p, b) => ref.createDocument(tx, a, str(p.id), b),
     status: 201,
+  }),
+  "block.put": op({
+    scope: "blocks:write",
+    body: blockPutSchema,
+    summary: (b, p) => `Completar bloque "${b.title ?? p.key}" (${b.type})`,
+    apply: (tx, a, p, b) => blocks.putBlock(tx, a, str(p.id), str(p.key), b),
+  }),
+  "block.delete": op({
+    scope: "blocks:write",
+    body: empty,
+    summary: (_b, p) => `Quitar bloque ${p.key}`,
+    apply: async (tx, a, p) => {
+      await blocks.deleteBlock(tx, a, str(p.id), str(p.key));
+      return { deleted: true };
+    },
+  }),
+  "block.choose": op({
+    scope: "blocks:write",
+    body: blockChooseSchema,
+    summary: (b, p) => `Elegir la opción ${b.item_key} en ${p.key}`,
+    apply: (tx, a, p, b) => blocks.chooseOption(tx, a, str(p.id), str(p.key), b.item_key),
   }),
   import: op({
     scope: "topics:write",

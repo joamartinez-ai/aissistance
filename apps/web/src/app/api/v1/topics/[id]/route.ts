@@ -1,4 +1,5 @@
 import { readRoute, writeRoute } from "@/server/api/handler";
+import { listBlocks } from "@/server/repo/blocks";
 import { listEntries } from "@/server/repo/entries";
 import { listDocuments, listTopicContacts } from "@/server/repo/reference";
 import { listTasks } from "@/server/repo/tasks";
@@ -15,6 +16,7 @@ export const GET = readRoute(async (tx, { params }) => {
     entries: (await listEntries(tx, id)).slice(0, 50),
     contacts: await listTopicContacts(tx, id),
     documents: await listDocuments(tx, id),
+    blocks: await listBlocks(tx, id),
   };
 });
 

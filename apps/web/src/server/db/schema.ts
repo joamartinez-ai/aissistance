@@ -184,3 +184,20 @@ export const idempotencyKeys = pgTable("idempotency_keys", {
   response: jsonb("response").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const blocks = pgTable("blocks", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  topicId: uuid("topic_id").notNull(),
+  key: text("key").notNull(),
+  type: text("type").notNull(),
+  schemaVersion: integer("schema_version").notNull().default(1),
+  title: text("title"),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  sources: text("sources").array().notNull().default([]),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  writtenByTokenId: uuid("written_by_token_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
