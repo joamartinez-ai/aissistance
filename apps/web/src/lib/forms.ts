@@ -2,6 +2,8 @@ export type FormState = {
   ok?: boolean;
   errors?: Record<string, string>;
   message?: string;
+  /** Extra data for the form to show, e.g. a token secret shown once. */
+  data?: Record<string, string>;
 };
 
 /** FormData to a plain object. Repeated keys become arrays; File values are dropped. */

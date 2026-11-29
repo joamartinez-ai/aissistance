@@ -1,4 +1,13 @@
-import { boolean, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  boolean,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -133,5 +142,45 @@ export const activityLog = pgTable("activity_log", {
   diff: jsonb("diff").$type<Record<string, unknown>>().notNull().default({}),
   reason: text("reason"),
   sourceUrl: text("source_url"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const agentTokens = pgTable("agent_tokens", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  name: text("name").notNull(),
+  tokenPrefix: text("token_prefix").notNull(),
+  tokenHash: text("token_hash").notNull(),
+  scopes: text("scopes").array().notNull().default([]),
+  autonomy: text("autonomy").notNull().default("propose"),
+  writesPerMinute: integer("writes_per_minute").notNull().default(60),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  requestCount: bigint("request_count", { mode: "number" }).notNull().default(0),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const changeProposals = pgTable("change_proposals", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  tokenId: uuid("token_id").notNull(),
+  operation: text("operation").notNull(),
+  payload: jsonb("payload").$type<{ params: Record<string, string>; body: unknown }>().notNull(),
+  summary: text("summary").notNull(),
+  reason: text("reason"),
+  sourceUrl: text("source_url"),
+  status: text("status").notNull().default("pending"),
+  result: jsonb("result"),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+});
+
+export const idempotencyKeys = pgTable("idempotency_keys", {
+  tokenId: uuid("token_id").notNull(),
+  key: text("key").notNull(),
+  requestHash: text("request_hash").notNull(),
+  statusCode: integer("status_code").notNull(),
+  response: jsonb("response").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
