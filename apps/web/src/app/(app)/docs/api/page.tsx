@@ -7,6 +7,7 @@ const methodTone: Record<string, string> = {
   get: "bg-ok/10 text-ok",
   post: "bg-accent/10 text-accent",
   patch: "bg-warn/10 text-warn",
+  put: "bg-warn/10 text-warn",
   delete: "bg-danger/10 text-danger",
 };
 

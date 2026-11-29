@@ -9,6 +9,7 @@ import {
   unlinkContactAction,
 } from "@/app/(app)/actions";
 import { ConfirmButton } from "@/components/action-form";
+import { BlockView } from "@/components/blocks/block-view";
 import { Timeline } from "@/components/timeline";
 import { DocumentForm, EntryForm, TaskAddForm } from "@/components/topic-forms";
 import { DueBadge } from "@/components/topic-list";
@@ -19,6 +20,7 @@ import { requireUser } from "@/server/auth/current-user";
 import { withUser } from "@/server/db/client";
 import { listTopicActivity } from "@/server/repo/activity";
 import { NotFoundError } from "@/server/repo/actor";
+import { listBlocks } from "@/server/repo/blocks";
 import { listEntries } from "@/server/repo/entries";
 import { listContacts, listDocuments, listTopicContacts } from "@/server/repo/reference";
 import { listTasks } from "@/server/repo/tasks";
@@ -38,6 +40,7 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
     contacts: await listTopicContacts(tx, id),
     allContacts: await listContacts(tx),
     documents: await listDocuments(tx, id),
+    blocks: await listBlocks(tx, id),
   })).catch((e) => {
     if (e instanceof NotFoundError) notFound();
     throw e;
@@ -97,6 +100,14 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
         </Card>
       </div>
       {topic.notes && <p className="mt-4 text-sm whitespace-pre-wrap">{topic.notes}</p>}
+
+      {data.blocks.length > 0 && (
+        <div className="mt-6 space-y-4">
+          {data.blocks.map((b) => (
+            <BlockView key={b.id} block={b} topicId={id} topicTitle={topic.title} tz={tz} />
+          ))}
+        </div>
+      )}
 
       <SectionTitle>{m.topic.tasks}</SectionTitle>
       {data.tasks.length ? (

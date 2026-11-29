@@ -10,7 +10,7 @@ import { type OperationName, operations } from "./operations";
 extendZodWithOpenApi(z);
 
 type Route = {
-  method: "get" | "post" | "patch" | "delete";
+  method: "get" | "post" | "put" | "patch" | "delete";
   path: string;
   summary: string;
   description?: string;
@@ -73,6 +73,27 @@ export const ROUTES: Route[] = [
     path: "/topics/{id}/documents",
     summary: "Add a document link",
     operation: "document.create",
+  },
+  { method: "get", path: "/topics/{id}/blocks", summary: "List a topic's blocks" },
+  {
+    method: "put",
+    path: "/topics/{id}/blocks/{key}",
+    summary: "Create or replace a block (provider card, options, action buttons, appointment...)",
+    description:
+      "type is one of provider_card, options_list, action_buttons, appointment, requirements, steps, key_facts, note. data is validated against the type.",
+    operation: "block.put",
+  },
+  {
+    method: "delete",
+    path: "/topics/{id}/blocks/{key}",
+    summary: "Remove a block",
+    operation: "block.delete",
+  },
+  {
+    method: "post",
+    path: "/topics/{id}/blocks/{key}/choose",
+    summary: "Choose an option in an options_list block (saves its provider as a contact)",
+    operation: "block.choose",
   },
   { method: "get", path: "/accounts", summary: "List accounts (never secrets)" },
   { method: "post", path: "/accounts", summary: "Add an account", operation: "account.create" },
@@ -141,7 +162,11 @@ export function openApiDocument(serverUrl: string) {
       security: [{ agentToken: [] }],
       request: {
         params: pathParams.length
-          ? z.object(Object.fromEntries(pathParams.map((p) => [p, z.string().uuid()])))
+          ? z.object(
+              Object.fromEntries(
+                pathParams.map((p) => [p, p === "id" ? z.string().uuid() : z.string()]),
+              ),
+            )
           : undefined,
         query: r.query
           ? z.object(
