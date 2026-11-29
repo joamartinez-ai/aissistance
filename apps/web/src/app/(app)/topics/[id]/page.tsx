@@ -8,14 +8,16 @@ import {
   setTopicStatusAction,
   unlinkContactAction,
 } from "@/app/(app)/actions";
+import { deleteReminderAction } from "@/app/(app)/notify-actions";
 import { ConfirmButton } from "@/components/action-form";
 import { BlockView } from "@/components/blocks/block-view";
+import { ReminderAddForm } from "@/components/notify-forms";
 import { Timeline } from "@/components/timeline";
 import { DocumentForm, EntryForm, TaskAddForm } from "@/components/topic-forms";
 import { DueBadge } from "@/components/topic-list";
 import { Badge, Card, Empty, SectionTitle, Select } from "@/components/ui";
 import { m } from "@/i18n";
-import { dateInputValue, dueLabel, formatDate } from "@/lib/format";
+import { dateInputValue, dueLabel, formatDate, formatDateTime } from "@/lib/format";
 import { requireUser } from "@/server/auth/current-user";
 import { withUser } from "@/server/db/client";
 import { listTopicActivity } from "@/server/repo/activity";
@@ -23,8 +25,10 @@ import { NotFoundError } from "@/server/repo/actor";
 import { listBlocks } from "@/server/repo/blocks";
 import { listEntries } from "@/server/repo/entries";
 import { listContacts, listDocuments, listTopicContacts } from "@/server/repo/reference";
+import { getNotifySettings, listTopicReminders } from "@/server/repo/reminders";
 import { listTasks } from "@/server/repo/tasks";
 import { getTopic } from "@/server/repo/topics";
+import { parseRule } from "@aissistance/core";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -41,11 +45,16 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
     allContacts: await listContacts(tx),
     documents: await listDocuments(tx, id),
     blocks: await listBlocks(tx, id),
+    reminders: await listTopicReminders(tx, id),
+    notify: await getNotifySettings(tx, user.id),
   })).catch((e) => {
     if (e instanceof NotFoundError) notFound();
     throw e;
   });
   const { topic } = data;
+  const rule = topic.recurrenceRule ? parseRule(topic.recurrenceRule) : null;
+  const taskTitle = new Map(data.tasks.map((t) => [t.id, t.title]));
+  const hasLeadReminders = data.reminders.some((r) => r.topicId === id && r.leadDays !== null);
   const linkable = data.allContacts.filter((c) => !data.contacts.some((x) => x.id === c.id));
 
   return (
@@ -93,6 +102,12 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
               ? `${formatDate(topic.nextDueAt, tz)} · ${dueLabel(topic.nextDueAt, new Date(), tz)}`
               : m.due.noDate}
           </p>
+          {rule && (
+            <p className="mt-1 text-xs text-muted">
+              ↻ {m.recurrence.describe(rule.freq, rule.interval)} ·{" "}
+              {m.recurrence.anchors[topic.recurrenceAnchor as "completion" | "schedule"]}
+            </p>
+          )}
         </Card>
         <Card>
           <p className="text-xs text-muted">{m.topic.lastDone}</p>
@@ -151,6 +166,50 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
       <div className="mt-3">
         <TaskAddForm topicId={id} />
       </div>
+
+      <SectionTitle>{m.reminders.title}</SectionTitle>
+      <p className="mb-2 text-sm text-muted">
+        {topic.nextDueAt
+          ? hasLeadReminders
+            ? ""
+            : m.reminders.defaults(data.notify.defaultLeadDays)
+          : m.reminders.noDue}
+      </p>
+      {data.reminders.length > 0 && (
+        <ul className="mb-3 divide-y divide-line rounded-xl border border-line bg-surface">
+          {data.reminders.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-2 text-sm">
+              <span className="flex-1">
+                🔔{" "}
+                {r.leadDays !== null
+                  ? m.reminders.leadDays(r.leadDays)
+                  : `${m.reminders.at} ${formatDateTime(r.remindAt, tz)}`}
+                {r.taskId && (
+                  <span className="text-muted">
+                    {" "}
+                    · {m.reminders.onTask}: {taskTitle.get(r.taskId)}
+                  </span>
+                )}
+                {r.channels && (
+                  <span className="text-muted">
+                    {" "}
+                    · {r.channels.map((c) => m.reminders.channels[c] ?? c).join(", ")}
+                  </span>
+                )}
+                {r.note && <span className="block text-xs text-muted italic">{r.note}</span>}
+              </span>
+              <form action={deleteReminderAction}>
+                <input type="hidden" name="id" value={r.id} />
+                <input type="hidden" name="topic_id" value={id} />
+                <button type="submit" className="text-xs text-muted hover:text-danger">
+                  {m.reminders.remove}
+                </button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ReminderAddForm topicId={id} />
 
       <SectionTitle>{m.topic.newEntry}</SectionTitle>
       <Card>

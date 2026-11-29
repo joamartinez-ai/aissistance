@@ -35,10 +35,66 @@ Everything below fits the free tiers for personal use.
    | `APP_URL` | Your Vercel URL, for example `https://aissistance.vercel.app` |
    | `RESEND_API_KEY` | From step 2 |
    | `EMAIL_FROM` | Sender address |
+   | `CRON_SECRET` | 16+ random characters; protects the reminder dispatcher |
+   | `TELEGRAM_BOT_TOKEN` | Optional, see step 5 |
+   | `TELEGRAM_BOT_USERNAME` | Optional, the bot's username without `@` |
+   | `TELEGRAM_WEBHOOK_SECRET` | Optional, 16+ random characters |
 
 4. Deploy. Pull requests get preview deployments automatically.
 
-## 4. Scheduled jobs
+## 4. Scheduled jobs (reminders)
 
-Reminders need `/api/cron/dispatch` called every few minutes. Instructions arrive with the
-reminders milestone (M5).
+Reminders are sent by `GET /api/cron/dispatch` with the header
+`Authorization: Bearer $CRON_SECRET`. Each call queues what is due and sends it; calling it
+more often never sends a reminder twice, and failed sends are retried with backoff (5, 10, 20
+and 40 minutes). Reminders go out at the user's notify hour (9:00 by default), so the
+dispatcher should run at least every 15 minutes.
+
+**Recommended: Supabase `pg_cron` + `pg_net` (free, every 10 minutes).** In the Supabase SQL
+editor, enable both extensions (**Database → Extensions**) and run:
+
+```sql
+select cron.schedule(
+  'aissistance-dispatch',
+  '*/10 * * * *',
+  $$
+  select net.http_get(
+    url := 'https://YOUR-APP.vercel.app/api/cron/dispatch',
+    headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET')
+  );
+  $$
+);
+```
+
+**Fallback: Vercel Cron.** `apps/web/vercel.json` already schedules one call a day at 12:00
+UTC (9:00 in Buenos Aires), which is all the Hobby plan allows. Vercel sends
+`CRON_SECRET` automatically. With only this, reminders arrive once a day at that time.
+
+To check it by hand:
+
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" https://YOUR-APP.vercel.app/api/cron/dispatch
+# {"queued":0,"sent":0,"failed":0}
+```
+
+## 5. Telegram (optional)
+
+1. Talk to [@BotFather](https://t.me/BotFather), run `/newbot`, and keep the token
+   (`TELEGRAM_BOT_TOKEN`) and username (`TELEGRAM_BOT_USERNAME`).
+2. Pick a random `TELEGRAM_WEBHOOK_SECRET` and register the webhook once:
+
+   ```bash
+   curl "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
+     -d "url=https://YOUR-APP.vercel.app/api/telegram/webhook" \
+     -d "secret_token=$TELEGRAM_WEBHOOK_SECRET"
+   ```
+
+3. In **Ajustes → Notificaciones**, press **Vincular Telegram** and send the code to the bot.
+   `/stop` in the chat unlinks it.
+
+## 6. Calendar feed
+
+**Ajustes → Calendario** creates a private `.ics` address with due dates, dated tasks and
+appointments. Subscribe to it from Google Calendar (**Other calendars → From URL**), Apple
+Calendar or Outlook. Anyone with the address can read it, so generating a new one disables
+the old one.

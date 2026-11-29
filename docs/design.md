@@ -22,6 +22,8 @@ document and backlog were written before the repo existed; this is the living ve
 | Agent integration | REST API under `/api/v1` with an OpenAPI spec; MCP server later |
 | Agent autonomy | Per token: `direct` (writes apply) or `propose` (writes wait for approval) |
 | Reminders | Email, Telegram, calendar feed (`.ics`); web push later |
+| Recurrence | RRULE subset (`FREQ` and `INTERVAL`), counted from completion or from a fixed calendar |
+| Default reminders | 7 and 1 days before, at 9:00 local time; configurable per user and per topic or task |
 | Areas | Health, Paperwork, Finance, Home, Vehicles, Pets |
 | UI language | Spanish first, strings in `apps/web/src/i18n` |
 | Repo and docs | English |
@@ -38,6 +40,19 @@ The design first proposed Supabase Auth. The MVP implements the same user-facing
 - Codes are HMAC-hashed, expire in 10 minutes, allow 5 attempts, and are rate limited.
 
 Switching to Supabase Auth later only touches `server/auth`.
+
+### How reminders are sent
+
+A scheduler calls `/api/cron/dispatch` every few minutes (see `docs/deploy.md`). Each run:
+
+1. Finds topics and tasks with a due date and works out which reminders are due, from the
+   item's own `lead_days` reminders or the user's defaults, at the user's notify hour in their
+   timezone. If several are past (for example a reminder added late), only the closest to the
+   due date fires. Fixed-time reminders (`remind_at`) fire once at that moment.
+2. Inserts one `reminder_deliveries` row per occurrence and channel. A unique key makes this
+   idempotent, so overlapping or repeated runs never send twice.
+3. Claims pending rows with a short lease, groups them into one message per user and channel,
+   and sends. Failures are retried with backoff up to 5 attempts.
 
 ## Data isolation (RLS)
 

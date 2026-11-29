@@ -15,6 +15,11 @@ export const users = pgTable("users", {
   name: text("name"),
   timezone: text("timezone").notNull().default("America/Argentina/Buenos_Aires"),
   locale: text("locale").notNull().default("es"),
+  notifyChannels: text("notify_channels").array().notNull().default(["email"]),
+  defaultLeadDays: integer("default_lead_days").array().notNull().default([7, 1]),
+  notifyHour: integer("notify_hour").notNull().default(9),
+  telegramChatId: text("telegram_chat_id"),
+  calendarTokenHash: text("calendar_token_hash"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -200,4 +205,51 @@ export const blocks = pgTable("blocks", {
   writtenByTokenId: uuid("written_by_token_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** What a delivery says, captured when it is created so retries send the same message. */
+export type DeliveryPayload = {
+  title?: string;
+  topic_title?: string;
+  area?: string;
+  due_at?: string | null;
+  lead_days?: number | null;
+  note?: string | null;
+};
+
+export const reminders = pgTable("reminders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  topicId: uuid("topic_id"),
+  taskId: uuid("task_id"),
+  leadDays: integer("lead_days"),
+  remindAt: timestamp("remind_at", { withTimezone: true }),
+  channels: text("channels").array(),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const reminderDeliveries = pgTable("reminder_deliveries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  dedupeKey: text("dedupe_key").notNull(),
+  channel: text("channel").notNull(),
+  targetType: text("target_type").notNull(),
+  targetId: uuid("target_id").notNull(),
+  topicId: uuid("topic_id"),
+  dueAt: timestamp("due_at", { withTimezone: true }),
+  fireAt: timestamp("fire_at", { withTimezone: true }).notNull(),
+  payload: jsonb("payload").$type<DeliveryPayload>().notNull().default({}),
+  status: text("status").notNull().default("pending"),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+  lastError: text("last_error"),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const telegramLinkCodes = pgTable("telegram_link_codes", {
+  codeHash: text("code_hash").primaryKey(),
+  userId: uuid("user_id").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });

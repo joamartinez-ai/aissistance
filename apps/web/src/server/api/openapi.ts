@@ -95,6 +95,21 @@ export const ROUTES: Route[] = [
     summary: "Choose an option in an options_list block (saves its provider as a contact)",
     operation: "block.choose",
   },
+  { method: "get", path: "/reminders", summary: "List reminders" },
+  {
+    method: "post",
+    path: "/reminders",
+    summary: "Add a reminder to a topic or task",
+    description:
+      "Give topic_id or task_id, and lead_days (days before the due date, sent at the user's notify hour) or remind_at (a fixed moment). Topics and tasks without lead_days reminders use the user's defaults. channels defaults to the user's channels.",
+    operation: "reminder.create",
+  },
+  {
+    method: "delete",
+    path: "/reminders/{id}",
+    summary: "Remove a reminder",
+    operation: "reminder.delete",
+  },
   { method: "get", path: "/accounts", summary: "List accounts (never secrets)" },
   { method: "post", path: "/accounts", summary: "Add an account", operation: "account.create" },
   {

@@ -1,7 +1,7 @@
-import type { EntryCreate } from "@aissistance/core";
+import { DEFAULT_TIMEZONE, type EntryCreate, nextDueAt } from "@aissistance/core";
 import { desc, eq, gte } from "drizzle-orm";
 import type { Tx } from "../db/client";
-import { entries, topics } from "../db/schema";
+import { entries, topics, users } from "../db/schema";
 import { logActivity } from "./activity";
 import { type Actor, NotFoundError, assertId } from "./actor";
 import { getTopic } from "./topics";
@@ -24,18 +24,10 @@ export function listRecentEntries(tx: Tx, since: Date) {
     .orderBy(desc(entries.occurredAt));
 }
 
-/**
- * Computes the topic's next due date after a cycle completes. Replaced by the RRULE engine
- * in M5; until then a completed cycle clears the due date.
- */
-export type NextDueFn = (
-  topic: { recurrenceRule: string | null; recurrenceAnchor: string; nextDueAt: Date | null },
-  doneAt: Date,
-) => Date | null;
-
-let nextDue: NextDueFn = () => null;
-export function setNextDueFn(fn: NextDueFn) {
-  nextDue = fn;
+/** The user's timezone, which decides what "today" means for due dates. */
+export async function userTimezone(tx: Tx, userId: string): Promise<string> {
+  const [u] = await tx.select({ tz: users.timezone }).from(users).where(eq(users.id, userId));
+  return u?.tz ?? DEFAULT_TIMEZONE;
 }
 
 export async function createEntry(
@@ -70,7 +62,11 @@ export async function createEntry(
   if (input.completes_cycle) {
     const lastDoneAt =
       topic.lastDoneAt && topic.lastDoneAt > occurredAt ? topic.lastDoneAt : occurredAt;
-    const next = nextDue(topic, occurredAt);
+    // A late entry for an older cycle must not move the schedule backwards.
+    const next =
+      topic.lastDoneAt && topic.lastDoneAt > occurredAt
+        ? topic.nextDueAt
+        : (nextDueAt(topic, occurredAt, await userTimezone(tx, actor.userId)) ?? null);
     await tx
       .update(topics)
       .set({ lastDoneAt, nextDueAt: next, updatedAt: new Date() })

@@ -1,6 +1,8 @@
 import { m } from "@/i18n";
 
-export const DEFAULT_TZ = "America/Argentina/Buenos_Aires";
+import { DEFAULT_TIMEZONE } from "@aissistance/core";
+
+export const DEFAULT_TZ = DEFAULT_TIMEZONE;
 
 export function formatDate(d: Date | null | undefined, tz = DEFAULT_TZ): string {
   if (!d) return m.due.noDate;

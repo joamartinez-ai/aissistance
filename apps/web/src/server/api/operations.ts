@@ -6,6 +6,7 @@ import {
   contactSchema,
   documentSchema,
   entryCreateSchema,
+  reminderCreateSchema,
   taskCreateSchema,
   taskUpdateSchema,
   topicCreateSchema,
@@ -18,6 +19,7 @@ import * as blocks from "../repo/blocks";
 import * as entries from "../repo/entries";
 import { importRows, importSchema } from "../repo/import";
 import * as ref from "../repo/reference";
+import * as reminders from "../repo/reminders";
 import * as tasks from "../repo/tasks";
 import * as topics from "../repo/topics";
 
@@ -166,6 +168,25 @@ export const operations = {
     body: blockChooseSchema,
     summary: (b, p) => `Elegir la opción ${b.item_key} en ${p.key}`,
     apply: (tx, a, p, b) => blocks.chooseOption(tx, a, str(p.id), str(p.key), b.item_key),
+  }),
+  "reminder.create": op({
+    scope: "reminders:write",
+    body: reminderCreateSchema,
+    summary: (b) =>
+      b.lead_days !== undefined
+        ? `Avisar ${b.lead_days} días antes`
+        : `Avisar el ${(b.remind_at as Date).toISOString().slice(0, 16).replace("T", " ")} UTC`,
+    apply: (tx, a, _p, b) => reminders.createReminder(tx, a, b),
+    status: 201,
+  }),
+  "reminder.delete": op({
+    scope: "reminders:write",
+    body: empty,
+    summary: (_b, p) => `Quitar aviso ${p.id}`,
+    apply: async (tx, a, p) => {
+      await reminders.deleteReminder(tx, a, str(p.id));
+      return { deleted: true };
+    },
   }),
   import: op({
     scope: "topics:write",

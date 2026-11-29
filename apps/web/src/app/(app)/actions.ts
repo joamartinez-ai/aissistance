@@ -3,6 +3,7 @@
 import { m } from "@/i18n";
 import { dateInputValue } from "@/lib/format";
 import { type FormState, formToObject } from "@/lib/forms";
+import { invalid } from "@/lib/invalid";
 import { requireActor } from "@/server/auth/actor";
 import { withUser } from "@/server/db/client";
 import * as entriesRepo from "@/server/repo/entries";
@@ -23,36 +24,23 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { z } from "zod";
 
-/** Zod issues translated to Spanish for forms (the API keeps the English messages). */
-function invalid(error: z.ZodError): FormState {
-  const v = m.validation;
-  const errors: Record<string, string> = {};
-  for (const issue of error.issues) {
-    const key = issue.path.join(".") || "_";
-    if (errors[key]) continue;
-    let msg: string = v.generic;
-    if (issue.code === "too_small") msg = v.required;
-    else if (issue.code === "too_big" && issue.type === "string")
-      msg = v.tooLong(Number(issue.maximum));
-    else if (issue.code === "invalid_string" && issue.validation === "url") msg = v.url;
-    else if (issue.code === "invalid_string" && issue.validation === "email") msg = v.email;
-    else if (issue.code === "invalid_date") msg = v.date;
-    else if (issue.code === "invalid_enum_value") msg = v.choice;
-    else if (issue.code === "unrecognized_keys") msg = v.unknownField;
-    else if (issue.code === "invalid_type" && issue.received === "undefined") msg = v.required;
-    else if (issue.code === "custom" && /password/i.test(issue.message)) msg = v.password;
-    else if (issue.code === "custom" && /card/i.test(issue.message)) msg = v.card;
-    else if (issue.code === "custom" && /http/i.test(issue.message)) msg = v.url;
-    errors[key] = msg;
+/** The rule picker sends a preset and an optional raw RRULE; the raw one wins when filled. */
+function topicForm(fd: FormData): Record<string, unknown> {
+  const obj = formToObject(fd);
+  if ("recurrence_preset" in obj) {
+    const custom = String(obj.recurrence_custom ?? "").trim();
+    obj.recurrence_rule = custom || obj.recurrence_preset;
+    obj.recurrence_preset = undefined;
+    obj.recurrence_custom = undefined;
   }
-  return { errors, message: m.common.errorsTitle };
+  return obj;
 }
 
 // Topics ----------------------------------------------------------------------------------
 
 export async function createTopicAction(_: FormState, fd: FormData): Promise<FormState> {
   const actor = await requireActor();
-  const parsed = topicCreateSchema.safeParse(formToObject(fd));
+  const parsed = topicCreateSchema.safeParse(topicForm(fd));
   if (!parsed.success) return invalid(parsed.error);
   const topic = await withUser(actor.userId, (tx) =>
     topicsRepo.createTopic(tx, actor, parsed.data),
@@ -63,7 +51,7 @@ export async function createTopicAction(_: FormState, fd: FormData): Promise<For
 export async function updateTopicAction(_: FormState, fd: FormData): Promise<FormState> {
   const actor = await requireActor();
   const id = String(fd.get("id"));
-  const parsed = topicUpdateSchema.safeParse(formToObject(fd));
+  const parsed = topicUpdateSchema.safeParse(topicForm(fd));
   if (!parsed.success) return invalid(parsed.error);
   await withUser(actor.userId, (tx) => topicsRepo.updateTopic(tx, actor, id, parsed.data));
   redirect(`/topics/${id}`);

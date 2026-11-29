@@ -2,7 +2,7 @@
 
 import { createTopicAction, updateTopicAction } from "@/app/(app)/actions";
 import { m } from "@/i18n";
-import { AREA_SLUGS, TOPIC_STATUSES } from "@aissistance/core";
+import { AREA_SLUGS, RULE_PRESETS, TOPIC_STATUSES, parseRule } from "@aissistance/core";
 import Link from "next/link";
 import { ActionForm, FieldError, SubmitButton } from "./action-form";
 import { Card, Input, Label, Select, Textarea } from "./ui";
@@ -16,10 +16,19 @@ export type TopicFormValues = {
   tags?: string[];
   next_due_at?: string;
   last_done_at?: string;
+  recurrence_rule?: string | null;
+  recurrence_anchor?: string;
 };
+
+function describe(rule: string) {
+  const r = parseRule(rule);
+  return m.recurrence.describe(r.freq, r.interval);
+}
 
 export function TopicForm({ values, cancelHref }: { values: TopicFormValues; cancelHref: string }) {
   const editing = Boolean(values.id);
+  const isPreset =
+    !values.recurrence_rule || (RULE_PRESETS as readonly string[]).includes(values.recurrence_rule);
   return (
     <Card>
       <ActionForm action={editing ? updateTopicAction : createTopicAction} className="space-y-4">
@@ -71,6 +80,45 @@ export function TopicForm({ values, cancelHref }: { values: TopicFormValues; can
               />
             </div>
           )}
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="recurrence_preset">{m.recurrence.label}</Label>
+            <Select
+              id="recurrence_preset"
+              name="recurrence_preset"
+              defaultValue={isPreset ? (values.recurrence_rule ?? "") : ""}
+            >
+              <option value="">{m.recurrence.none}</option>
+              {RULE_PRESETS.map((r) => (
+                <option key={r} value={r}>
+                  {describe(r)}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="recurrence_anchor">{m.recurrence.anchor}</Label>
+            <Select
+              id="recurrence_anchor"
+              name="recurrence_anchor"
+              defaultValue={values.recurrence_anchor ?? "completion"}
+            >
+              <option value="completion">{m.recurrence.anchors.completion}</option>
+              <option value="schedule">{m.recurrence.anchors.schedule}</option>
+            </Select>
+          </div>
+          <div className="sm:col-span-2">
+            <Label htmlFor="recurrence_custom">{m.recurrence.custom}</Label>
+            <Input
+              id="recurrence_custom"
+              name="recurrence_custom"
+              defaultValue={isPreset ? "" : (values.recurrence_rule ?? "")}
+              placeholder="FREQ=MONTHLY;INTERVAL=4"
+            />
+            <p className="mt-1 text-xs text-muted">{m.recurrence.customHint}</p>
+            <FieldError name="recurrence_rule" />
+          </div>
         </div>
         <div>
           <Label htmlFor="tags">
