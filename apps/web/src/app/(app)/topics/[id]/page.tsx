@@ -1,0 +1,246 @@
+import {
+  deleteDocumentAction,
+  deleteEntryAction,
+  deleteTaskAction,
+  deleteTopicAction,
+  linkContactAction,
+  setTaskStatusAction,
+  setTopicStatusAction,
+  unlinkContactAction,
+} from "@/app/(app)/actions";
+import { ConfirmButton } from "@/components/action-form";
+import { Timeline } from "@/components/timeline";
+import { DocumentForm, EntryForm, TaskAddForm } from "@/components/topic-forms";
+import { DueBadge } from "@/components/topic-list";
+import { Badge, Card, Empty, SectionTitle, Select } from "@/components/ui";
+import { m } from "@/i18n";
+import { dateInputValue, dueLabel, formatDate } from "@/lib/format";
+import { requireUser } from "@/server/auth/current-user";
+import { withUser } from "@/server/db/client";
+import { listTopicActivity } from "@/server/repo/activity";
+import { NotFoundError } from "@/server/repo/actor";
+import { listEntries } from "@/server/repo/entries";
+import { listContacts, listDocuments, listTopicContacts } from "@/server/repo/reference";
+import { listTasks } from "@/server/repo/tasks";
+import { getTopic } from "@/server/repo/topics";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+export default async function TopicPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const user = await requireUser();
+  const tz = user.timezone;
+  const data = await withUser(user.id, async (tx) => ({
+    topic: await getTopic(tx, id),
+    tasks: await listTasks(tx, id),
+    entries: await listEntries(tx, id),
+    activity: await listTopicActivity(tx, id),
+    contacts: await listTopicContacts(tx, id),
+    allContacts: await listContacts(tx),
+    documents: await listDocuments(tx, id),
+  })).catch((e) => {
+    if (e instanceof NotFoundError) notFound();
+    throw e;
+  });
+  const { topic } = data;
+  const linkable = data.allContacts.filter((c) => !data.contacts.some((x) => x.id === c.id));
+
+  return (
+    <>
+      <nav className="text-sm text-muted">
+        <Link href={`/areas/${topic.areaSlug}`} className="hover:underline">
+          {m.areas[topic.areaSlug as keyof typeof m.areas]}
+        </Link>
+      </nav>
+      <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
+        <h1 className="text-2xl font-semibold">{topic.title}</h1>
+        <div className="flex items-center gap-3 text-sm">
+          <Link href={`/topics/${id}/edit`} className="underline">
+            {m.common.edit}
+          </Link>
+          {topic.status !== "archived" && (
+            <form action={setTopicStatusAction}>
+              <input type="hidden" name="id" value={id} />
+              <input type="hidden" name="status" value="archived" />
+              <button type="submit" className="text-muted underline">
+                {m.topic.archive}
+              </button>
+            </form>
+          )}
+          <form action={deleteTopicAction}>
+            <input type="hidden" name="id" value={id} />
+            <ConfirmButton message={m.common.confirmDelete}>{m.topic.deleteTopic}</ConfirmButton>
+          </form>
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Badge>{m.topic.statuses[topic.status as keyof typeof m.topic.statuses]}</Badge>
+        <DueBadge topic={topic} tz={tz} />
+        {topic.tags.map((t) => (
+          <Badge key={t}>#{t}</Badge>
+        ))}
+      </div>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <Card>
+          <p className="text-xs text-muted">{m.topic.nextDue}</p>
+          <p className="font-medium">
+            {topic.nextDueAt
+              ? `${formatDate(topic.nextDueAt, tz)} · ${dueLabel(topic.nextDueAt, new Date(), tz)}`
+              : m.due.noDate}
+          </p>
+        </Card>
+        <Card>
+          <p className="text-xs text-muted">{m.topic.lastDone}</p>
+          <p className="font-medium">{formatDate(topic.lastDoneAt, tz)}</p>
+        </Card>
+      </div>
+      {topic.notes && <p className="mt-4 text-sm whitespace-pre-wrap">{topic.notes}</p>}
+
+      <SectionTitle>{m.topic.tasks}</SectionTitle>
+      {data.tasks.length ? (
+        <ul className="mb-3 divide-y divide-line rounded-xl border border-line bg-surface">
+          {data.tasks.map((t) => {
+            const done = t.status === "done";
+            return (
+              <li key={t.id} className="flex flex-wrap items-center gap-3 px-4 py-2">
+                <form action={setTaskStatusAction}>
+                  <input type="hidden" name="id" value={t.id} />
+                  <input type="hidden" name="status" value={done ? "todo" : "done"} />
+                  <button
+                    type="submit"
+                    aria-label={done ? m.task.statuses.todo : m.task.statuses.done}
+                    className={`flex h-5 w-5 items-center justify-center rounded border ${done ? "border-ok bg-ok text-white" : "border-line"}`}
+                  >
+                    {done ? "✓" : ""}
+                  </button>
+                </form>
+                <span className={`flex-1 text-sm ${done ? "text-muted line-through" : ""}`}>
+                  {t.title}
+                </span>
+                {t.assignee === "agent" && <Badge tone="accent">{m.task.assignees.agent}</Badge>}
+                {t.dueAt && !done && (
+                  <span className="text-xs text-muted">{dueLabel(t.dueAt, new Date(), tz)}</span>
+                )}
+                <form action={deleteTaskAction}>
+                  <input type="hidden" name="id" value={t.id} />
+                  <input type="hidden" name="topic_id" value={id} />
+                  <button type="submit" className="text-xs text-muted hover:text-danger">
+                    ✕
+                  </button>
+                </form>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <Empty>{m.topic.noTasks}</Empty>
+      )}
+      <div className="mt-3">
+        <TaskAddForm topicId={id} />
+      </div>
+
+      <SectionTitle>{m.topic.newEntry}</SectionTitle>
+      <Card>
+        <EntryForm topicId={id} today={dateInputValue(new Date(), tz)} />
+      </Card>
+
+      <SectionTitle>{m.topic.contacts}</SectionTitle>
+      {data.contacts.length > 0 && (
+        <ul className="mb-3 space-y-2">
+          {data.contacts.map((c) => (
+            <li key={c.id} className="flex items-center justify-between gap-2 text-sm">
+              <span>
+                <strong>{c.name}</strong>
+                {c.specialty ? ` · ${c.specialty}` : ""}
+                {c.phone ? ` · ${c.phone}` : ""}
+              </span>
+              <form action={unlinkContactAction}>
+                <input type="hidden" name="topic_id" value={id} />
+                <input type="hidden" name="contact_id" value={c.id} />
+                <button type="submit" className="text-xs text-muted hover:text-danger">
+                  ✕
+                </button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      )}
+      {linkable.length > 0 ? (
+        <form action={linkContactAction} className="flex gap-2">
+          <input type="hidden" name="topic_id" value={id} />
+          <Select name="contact_id" aria-label={m.topic.linkContact} className="w-auto">
+            {linkable.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+          <button type="submit" className="rounded-lg border border-line px-3 text-sm">
+            {m.topic.linkContact}
+          </button>
+        </form>
+      ) : (
+        data.contacts.length === 0 && (
+          <Empty>
+            <Link href="/contacts" className="underline">
+              {m.contacts.new}
+            </Link>
+          </Empty>
+        )
+      )}
+
+      <SectionTitle>{m.topic.documents}</SectionTitle>
+      {data.documents.length > 0 && (
+        <ul className="mb-3 space-y-2">
+          {data.documents.map((d) => (
+            <li key={d.id} className="flex items-center justify-between gap-2 text-sm">
+              <span>
+                <a
+                  href={d.url}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  className="text-accent underline"
+                >
+                  {d.title}
+                </a>
+                <span className="text-xs text-muted"> ({new URL(d.url).hostname})</span>
+                {d.expiresAt && (
+                  <span className="text-xs text-muted">
+                    {" "}
+                    · {m.topic.docExpires} {formatDate(d.expiresAt, tz)}
+                  </span>
+                )}
+              </span>
+              <form action={deleteDocumentAction}>
+                <input type="hidden" name="id" value={d.id} />
+                <input type="hidden" name="topic_id" value={id} />
+                <button type="submit" className="text-xs text-muted hover:text-danger">
+                  ✕
+                </button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      )}
+      <DocumentForm topicId={id} />
+
+      <SectionTitle>{m.topic.timeline}</SectionTitle>
+      <Timeline
+        entries={data.entries}
+        activity={data.activity}
+        tz={tz}
+        entryActions={(e) => (
+          <form action={deleteEntryAction} className="mt-1">
+            <input type="hidden" name="id" value={e.id} />
+            <input type="hidden" name="topic_id" value={id} />
+            <button type="submit" className="text-xs text-muted hover:text-danger">
+              {m.common.delete}
+            </button>
+          </form>
+        )}
+      />
+    </>
+  );
+}

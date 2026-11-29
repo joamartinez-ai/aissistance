@@ -3,16 +3,32 @@ import { m } from "@/i18n";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+const links = [
+  { href: "/", label: m.nav.home },
+  { href: "/accounts", label: m.nav.accounts },
+  { href: "/contacts", label: m.nav.contacts },
+  { href: "/search", label: m.nav.search },
+];
+
 export function AppShell({ children, email }: { children: ReactNode; email: string }) {
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-10 border-b border-line bg-bg/90 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
-          <Link href="/" className="font-semibold">
-            {m.app.name}
-          </Link>
+          <div className="flex min-w-0 items-center gap-5">
+            <Link href="/" className="font-semibold">
+              {m.app.name}
+            </Link>
+            <nav className="flex gap-4 overflow-x-auto text-sm text-muted">
+              {links.slice(1).map((l) => (
+                <Link key={l.href} href={l.href} className="whitespace-nowrap hover:text-ink">
+                  {l.label}
+                </Link>
+              ))}
+            </nav>
+          </div>
           <div className="flex items-center gap-3 text-sm text-muted">
-            <span className="hidden sm:inline">{email}</span>
+            <span className="hidden md:inline">{email}</span>
             <form action={logoutAction}>
               <button type="submit" className="underline">
                 {m.nav.logout}
