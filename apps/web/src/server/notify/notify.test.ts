@@ -75,6 +75,25 @@ describe("reminder dispatch", () => {
     expect(mine.length).toBeGreaterThanOrEqual(2);
   });
 
+  it("sends no default reminders for automatic payments", async () => {
+    const uid = await makeUser();
+    await withUser(uid, (tx) =>
+      createTopic(
+        tx,
+        actorFor(uid),
+        topicCreateSchema.parse({
+          area: "home",
+          title: "Luz",
+          next_due_at: "2031-04-15",
+          attributes: { payment_method: "auto_debit" },
+        }),
+      ),
+    );
+    await dispatch(new Date("2031-04-08T12:05:00Z"));
+    await dispatch(new Date("2031-04-14T12:05:00Z"));
+    expect(await keysFor(uid)).toEqual([]);
+  });
+
   it("uses the topic's own reminders instead of the defaults, and skips missed ones", async () => {
     const uid = await makeUser();
     const topic = await topicDue(uid, "2031-05-20");

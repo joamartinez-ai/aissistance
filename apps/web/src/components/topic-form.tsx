@@ -2,7 +2,13 @@
 
 import { createTopicAction, updateTopicAction } from "@/app/(app)/actions";
 import { m } from "@/i18n";
-import { AREA_SLUGS, RULE_PRESETS, TOPIC_STATUSES, parseRule } from "@aissistance/core";
+import {
+  AREA_SLUGS,
+  PAYMENT_METHODS,
+  RULE_PRESETS,
+  TOPIC_STATUSES,
+  parseRule,
+} from "@aissistance/core";
 import Link from "next/link";
 import { ActionForm, FieldError, SubmitButton } from "./action-form";
 import { Card, Input, Label, Select, Textarea } from "./ui";
@@ -143,6 +149,49 @@ export function TopicForm({
             ))}
           </fieldset>
         )}
+        <fieldset className="grid gap-4 sm:grid-cols-3">
+          <legend className="mb-1 text-sm font-medium">{m.payment.title}</legend>
+          <div>
+            <Label htmlFor="attr__payment_method">{m.payment.method}</Label>
+            <Select
+              id="attr__payment_method"
+              name="attr__payment_method"
+              defaultValue={String(values.attributes?.payment_method ?? "")}
+            >
+              <option value="">{m.payment.notPayment}</option>
+              {PAYMENT_METHODS.map((p) => (
+                <option key={p} value={p}>
+                  {m.payment.methods[p]}
+                </option>
+              ))}
+            </Select>
+            <FieldError name="attributes.payment_method" />
+          </div>
+          <div>
+            <Label htmlFor="attr__payment_card">{m.payment.card}</Label>
+            <Input
+              id="attr__payment_card"
+              name="attr__payment_card"
+              defaultValue={String(values.attributes?.payment_card ?? "")}
+              placeholder="Visa"
+              maxLength={60}
+            />
+          </div>
+          <div>
+            <Label htmlFor="attr__amount">{m.payment.amount}</Label>
+            <Input
+              id="attr__amount"
+              name="attr__amount"
+              type="number"
+              step="0.01"
+              min="0"
+              defaultValue={String(values.attributes?.amount ?? "")}
+            />
+          </div>
+          <p className="text-xs text-muted sm:col-span-3">
+            {m.payment.methodHint} {m.payment.cardHint}
+          </p>
+        </fieldset>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="recurrence_preset">{m.recurrence.label}</Label>

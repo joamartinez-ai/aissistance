@@ -7,3 +7,4 @@ export * from "./recurrence";
 export * from "./reminders";
 export * from "./schemas";
 export * from "./scopes";
+export * from "./payments";

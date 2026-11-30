@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AREA_SLUGS } from "./areas";
+import { PAYMENT_METHODS } from "./payments";
 import { RuleError, normalizeRule } from "./recurrence";
 
 /** Treats "" and null as "not provided", which is what HTML forms send for empty fields. */
@@ -55,6 +56,18 @@ export const TOPIC_STATUSES = ["active", "paused", "done", "archived"] as const;
 export const TASK_STATUSES = ["todo", "in_progress", "waiting", "done", "cancelled"] as const;
 export const ACCOUNT_STATUSES = ["exists", "needed", "pending"] as const;
 
+/** Free-form attributes, except that a payment method, when given, must be a known one. */
+const attributes = z.record(z.unknown()).superRefine((a, ctx) => {
+  const m = a.payment_method;
+  if (m != null && m !== "" && !(PAYMENT_METHODS as readonly unknown[]).includes(m)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["payment_method"],
+      message: `payment_method must be one of ${PAYMENT_METHODS.join(", ")}`,
+    });
+  }
+});
+
 export const topicCreateSchema = z.object({
   area: z.enum(AREA_SLUGS),
   title: text(200).min(1),
@@ -65,7 +78,7 @@ export const topicCreateSchema = z.object({
   recurrence_rule: optional(recurrenceRule),
   recurrence_anchor: z.enum(["completion", "schedule"]).default("completion"),
   playbook_slug: optional(text(120)),
-  attributes: z.record(z.unknown()).default({}),
+  attributes: attributes.default({}),
 });
 export type TopicCreate = z.infer<typeof topicCreateSchema>;
 
@@ -80,7 +93,7 @@ export const topicUpdateSchema = z.object({
   recurrence_rule: clearable(recurrenceRule),
   recurrence_anchor: z.enum(["completion", "schedule"]).optional(),
   playbook_slug: clearable(text(120)),
-  attributes: z.record(z.unknown()).optional(),
+  attributes: attributes.optional(),
 });
 export type TopicUpdate = z.infer<typeof topicUpdateSchema>;
 
