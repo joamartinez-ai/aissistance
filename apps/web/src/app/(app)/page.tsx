@@ -1,7 +1,15 @@
-import { TopicList } from "@/components/topic-list";
+import { setTaskStatusAction } from "@/app/(app)/actions";
+import { CheckButton } from "@/components/done-button";
+import {
+  AmountsCard,
+  CardChargesList,
+  HomeTopicList,
+  StatTiles,
+  WeeklyChart,
+} from "@/components/home";
 import { Card, Empty, SectionTitle } from "@/components/ui";
 import { m } from "@/i18n";
-import { dueLabel, formatDate } from "@/lib/format";
+import { dayKey, dueLabel, formatDate } from "@/lib/format";
 import { requireUser } from "@/server/auth/current-user";
 import { withUser } from "@/server/db/client";
 import { areas } from "@/server/db/schema";
@@ -9,15 +17,24 @@ import { listRecentEntries } from "@/server/repo/entries";
 import { listExpiringDocuments } from "@/server/repo/reference";
 import { listOpenDatedTasks } from "@/server/repo/tasks";
 import { listTopics } from "@/server/repo/topics";
-import { DUE_SOON_DAYS, dashboardBuckets } from "@aissistance/core";
+import {
+  DUE_SOON_DAYS,
+  HOME_SECTIONS,
+  cardCharges,
+  homeBoard,
+  isAutomatic,
+  weeklyLoad,
+} from "@aissistance/core";
 import { asc } from "drizzle-orm";
 import Link from "next/link";
 
 export default async function HomePage() {
   const user = await requireUser();
   const tz = user.timezone;
-  const since = new Date(Date.now() - 30 * 86_400_000);
-  const horizon = new Date(Date.now() + DUE_SOON_DAYS * 86_400_000);
+  const now = new Date();
+  const since = new Date(now.getTime() - 31 * 86_400_000);
+  const horizon = new Date(now.getTime() + DUE_SOON_DAYS * 86_400_000);
+  const weekEnd = new Date(now.getTime() + 7 * 86_400_000);
   const data = await withUser(user.id, async (tx) => ({
     areas: await tx.select().from(areas).orderBy(asc(areas.sortOrder)),
     topics: await listTopics(tx),
@@ -25,7 +42,7 @@ export default async function HomePage() {
     tasks: await listOpenDatedTasks(tx),
     docs: await listExpiringDocuments(tx),
   }));
-  const { overdue, dueSoon } = dashboardBuckets(data.topics);
+  const board = homeBoard(data.topics, now);
   const topicById = new Map(data.topics.map((t) => [t.id, t]));
   const tasksDue = data.tasks.filter((t) => t.dueAt && t.dueAt <= horizon);
   const docsExpiring = data.docs.filter((d) => d.expiresAt && d.expiresAt <= horizon);
@@ -33,6 +50,24 @@ export default async function HomePage() {
   for (const t of data.topics) {
     if (t.status === "active") activeByArea.set(t.areaId, (activeByArea.get(t.areaId) ?? 0) + 1);
   }
+
+  const upcoming = HOME_SECTIONS.flatMap((s) => board.sections[s]);
+  const autoCount = board.sections.automatic.length;
+  const thisWeek = upcoming.filter((t) => t.nextDueAt && t.nextDueAt <= weekEnd).length;
+  const monthStart = new Date(`${dayKey(now, tz).slice(0, 7)}-01T00:00:00Z`);
+  const doneThisMonth = data.recent.filter(
+    (e) => e.completesCycle && e.occurredAt >= monthStart,
+  ).length;
+  const weeks = weeklyLoad(
+    [
+      ...upcoming.map((t) => ({ dueAt: t.nextDueAt as Date, automatic: isAutomatic(t) })),
+      ...tasksDue.map((t) => ({ dueAt: t.dueAt as Date, automatic: false })),
+    ],
+    // The user's local day, as a UTC date, so weeks start on their "today".
+    new Date(`${dayKey(now, tz)}T12:00:00Z`),
+  );
+  const payments = [...board.sections.payments, ...board.sections.automatic];
+  const cards = [...cardCharges(data.topics)];
 
   return (
     <>
@@ -49,31 +84,91 @@ export default async function HomePage() {
         </Link>
       </div>
 
-      <SectionTitle>{m.home.overdue}</SectionTitle>
-      {overdue.length ? (
-        <TopicList topics={overdue} showArea tz={tz} />
-      ) : (
-        <Empty>{m.home.nothingOverdue}</Empty>
+      <div className="mt-6 space-y-3">
+        <StatTiles
+          stats={[
+            { label: m.home.stats.overdue, value: board.overdue.length, tone: "danger" },
+            { label: m.home.stats.week, value: thisWeek },
+            {
+              label: m.home.stats.month,
+              value: upcoming.length,
+              note: autoCount ? m.home.stats.automatic(autoCount) : undefined,
+            },
+            { label: m.home.stats.doneMonth, value: doneThisMonth },
+          ]}
+        />
+        <div className="grid gap-3 lg:grid-cols-2">
+          <WeeklyChart weeks={weeks} />
+          <AmountsCard topics={payments} />
+        </div>
+      </div>
+
+      {board.overdue.length > 0 && (
+        <>
+          <SectionTitle>{m.home.overdue}</SectionTitle>
+          <HomeTopicList topics={board.overdue} tz={tz} />
+        </>
       )}
 
-      <SectionTitle>{m.home.dueSoon}</SectionTitle>
-      {dueSoon.length ? (
-        <TopicList topics={dueSoon} showArea tz={tz} />
-      ) : (
-        <Empty>{m.home.nothingDue}</Empty>
+      {HOME_SECTIONS.map((s) => {
+        const items = board.sections[s];
+        const confirm = s === "automatic" ? board.toConfirm : [];
+        if (!items.length && !confirm.length && s === "other") return null;
+        return (
+          <section key={s}>
+            <SectionTitle>{m.home.sections[s]}</SectionTitle>
+            {confirm.length > 0 && (
+              <div className="mb-3">
+                <p className="mb-2 text-xs text-muted">{m.home.toConfirm}</p>
+                <HomeTopicList topics={confirm} tz={tz} muted />
+              </div>
+            )}
+            {items.length ? (
+              <HomeTopicList topics={items} tz={tz} muted={s === "automatic"} />
+            ) : (
+              !confirm.length && <Empty>{m.home.sectionEmpty}</Empty>
+            )}
+          </section>
+        );
+      })}
+
+      {cards.length > 0 && (
+        <>
+          <SectionTitle>{m.home.cardCharges}</SectionTitle>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {cards.map(([card, charges]) => (
+              <Card key={card}>
+                <p className="mb-2 text-sm font-medium">
+                  {card ? m.payment.chargesTitle(card) : m.payment.noCard}
+                </p>
+                <CardChargesList charges={charges} tz={tz} />
+              </Card>
+            ))}
+          </div>
+        </>
       )}
 
       {tasksDue.length > 0 && (
         <>
           <SectionTitle>{m.home.tasksDue}</SectionTitle>
-          <ul className="space-y-2">
+          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
             {tasksDue.map((t) => (
-              <li key={t.id} className="flex items-center justify-between gap-2 text-sm">
-                <Link href={`/topics/${t.topicId}`} className="hover:underline">
-                  {t.title}
-                  <span className="text-muted"> · {topicById.get(t.topicId)?.title}</span>
+              <li key={t.id} className="flex items-center gap-1 pr-4 pl-1 text-sm">
+                <CheckButton
+                  label={`${m.home.done}: ${t.title}`}
+                  action={setTaskStatusAction}
+                  fields={{ id: t.id, status: "done" }}
+                />
+                <Link
+                  href={`/topics/${t.topicId}`}
+                  className="flex min-w-0 flex-1 items-center justify-between gap-2 py-3 hover:underline"
+                >
+                  <span className="truncate">
+                    {t.title}
+                    <span className="text-muted"> · {topicById.get(t.topicId)?.title}</span>
+                  </span>
+                  <span className="shrink-0 text-muted">{dueLabel(t.dueAt, now, tz)}</span>
                 </Link>
-                <span className="text-muted">{dueLabel(t.dueAt, new Date(), tz)}</span>
               </li>
             ))}
           </ul>
@@ -89,7 +184,7 @@ export default async function HomePage() {
                 <Link href={`/topics/${d.topicId}`} className="hover:underline">
                   {d.title}
                 </Link>
-                <span className="text-muted">{dueLabel(d.expiresAt, new Date(), tz)}</span>
+                <span className="text-muted">{dueLabel(d.expiresAt, now, tz)}</span>
               </li>
             ))}
           </ul>

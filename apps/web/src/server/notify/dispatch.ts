@@ -1,4 +1,10 @@
-import { NOTIFY_CHANNELS, type NotifyChannel, leadFireAt, localDay } from "@aissistance/core";
+import {
+  NOTIFY_CHANNELS,
+  type NotifyChannel,
+  isAutomatic,
+  leadFireAt,
+  localDay,
+} from "@aissistance/core";
 import { and, eq, gte, inArray, isNotNull, lte, notInArray, sql } from "drizzle-orm";
 import { systemDb } from "../db/client";
 import {
@@ -55,6 +61,8 @@ export function dueCandidates(input: {
     topicTitle: string;
     area: string;
     dueAt: Date;
+    /** Automatic payments get no default reminders, only ones set on them explicitly. */
+    automatic?: boolean;
   }[];
   reminders: (typeof reminders.$inferSelect)[];
   fixedTargets: Map<string, { title: string; topicTitle: string; topicId: string; area: string }>;
@@ -75,6 +83,7 @@ export function dueCandidates(input: {
     const dueDay = localDay(t.dueAt, tz);
     if (dueDay < localDay(input.now, tz)) continue; // overdue items live on the dashboard
     const own = leadsFor.get(`${t.type}:${t.id}`);
+    if (!own && t.automatic) continue;
     const leads = own
       ? own.map((r) => ({ lead: r.leadDays ?? 0, channels: r.channels, note: r.note }))
       : u.defaultLeadDays.map((lead) => ({ lead, channels: null, note: null }));
@@ -146,6 +155,8 @@ async function loadCandidates(now: Date): Promise<Candidate[]> {
       title: topics.title,
       dueAt: topics.nextDueAt,
       area: areas.slug,
+      attributes: topics.attributes,
+      tags: topics.tags,
     })
     .from(topics)
     .innerJoin(areas, eq(areas.id, topics.areaId))
@@ -236,6 +247,7 @@ async function loadCandidates(now: Date): Promise<Candidate[]> {
         topicTitle: t.title,
         area: t.area,
         dueAt: t.dueAt as Date,
+        automatic: isAutomatic(t),
       })),
       ...taskRows
         .filter((t) => t.assignee === "user")

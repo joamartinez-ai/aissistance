@@ -23,6 +23,7 @@ export function invalid(error: z.ZodError): FormState {
     else if (issue.code === "custom" && /card/i.test(issue.message)) msg = v.card;
     else if (issue.code === "custom" && /http/i.test(issue.message)) msg = v.url;
     if (key === "recurrence_rule") msg = v.rule;
+    if (key === "attributes.payment_method") msg = v.choice;
     if (key === "lead_days" && issue.code === "custom") msg = v.reminderWhen;
     errors[key] = msg;
   }

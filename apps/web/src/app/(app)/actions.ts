@@ -16,6 +16,8 @@ import {
   contactSchema,
   documentSchema,
   entryCreateSchema,
+  isAutomatic,
+  paymentOf,
   taskCreateSchema,
   topicCreateSchema,
   topicUpdateSchema,
@@ -139,6 +141,35 @@ export async function createEntryAction(_: FormState, fd: FormData): Promise<For
   await withUser(actor.userId, (tx) => entriesRepo.createEntry(tx, actor, topicId, parsed.data));
   revalidatePath(`/topics/${topicId}`);
   return { ok: true };
+}
+
+/**
+ * One-tap "done" from the dashboard: records an entry that completes the cycle. A confirmed
+ * automatic payment is dated on its due day, so a late confirmation does not shift the schedule.
+ */
+export async function quickDoneAction(fd: FormData) {
+  const actor = await requireActor();
+  const id = String(fd.get("id"));
+  await withUser(actor.userId, async (tx) => {
+    const topic = await topicsRepo.getTopic(tx, id);
+    const payment = paymentOf(topic);
+    const automatic = isAutomatic(topic);
+    const occurredAt =
+      automatic && topic.nextDueAt && topic.nextDueAt < new Date() ? topic.nextDueAt : undefined;
+    await entriesRepo.createEntry(
+      tx,
+      actor,
+      id,
+      entryCreateSchema.parse({
+        kind: payment || topic.areaSlug === "finance" ? "payment" : "note",
+        summary: automatic ? m.home.confirmSummary : m.home.doneSummary,
+        occurred_at: occurredAt?.toISOString(),
+        completes_cycle: true,
+      }),
+    );
+  });
+  revalidatePath("/");
+  revalidatePath(`/topics/${id}`);
 }
 
 export async function deleteEntryAction(fd: FormData) {

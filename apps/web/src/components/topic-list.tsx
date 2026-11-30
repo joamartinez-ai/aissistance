@@ -1,13 +1,21 @@
 import { m } from "@/i18n";
 import { dueLabel } from "@/lib/format";
 import type { TopicRow } from "@/server/repo/topics";
-import { urgency } from "@aissistance/core";
+import { isAutomatic, paymentOf, urgency } from "@aissistance/core";
 import Link from "next/link";
+import { PaymentBadge } from "./home";
 import { Badge } from "./ui";
 
 export function DueBadge({ topic, tz }: { topic: TopicRow; tz?: string }) {
   const u = urgency(topic);
   if (!topic.nextDueAt) return null;
+  if (isAutomatic(topic)) {
+    return (
+      <Badge tone="neutral">
+        {u === "overdue" ? m.payment.toConfirm : dueLabel(topic.nextDueAt, new Date(), tz)}
+      </Badge>
+    );
+  }
   const tone = u === "overdue" ? "danger" : u === "due_soon" ? "warn" : "neutral";
   return <Badge tone={tone}>{dueLabel(topic.nextDueAt, new Date(), tz)}</Badge>;
 }
@@ -37,7 +45,10 @@ export function TopicList({
                 {t.tags.length ? ` · ${t.tags.map((x) => `#${x}`).join(" ")}` : ""}
               </p>
             </div>
-            <DueBadge topic={t} tz={tz} />
+            <span className="flex flex-wrap items-center gap-1.5">
+              <PaymentBadge payment={paymentOf(t)} />
+              <DueBadge topic={t} tz={tz} />
+            </span>
           </Link>
         </li>
       ))}

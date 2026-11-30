@@ -11,6 +11,7 @@ import {
 import { deleteReminderAction } from "@/app/(app)/notify-actions";
 import { ConfirmButton } from "@/components/action-form";
 import { BlockView } from "@/components/blocks/block-view";
+import { CardChargesList, PaymentBadge } from "@/components/home";
 import { ReminderAddForm } from "@/components/notify-forms";
 import { Timeline } from "@/components/timeline";
 import { DocumentForm, EntryForm, TaskAddForm } from "@/components/topic-forms";
@@ -27,8 +28,8 @@ import { listEntries } from "@/server/repo/entries";
 import { listContacts, listDocuments, listTopicContacts } from "@/server/repo/reference";
 import { getNotifySettings, listTopicReminders } from "@/server/repo/reminders";
 import { listTasks } from "@/server/repo/tasks";
-import { getTopic } from "@/server/repo/topics";
-import { parseRule, playbookGaps } from "@aissistance/core";
+import { getTopic, listTopics } from "@/server/repo/topics";
+import { cardCharges, cardMatches, parseRule, paymentOf, playbookGaps } from "@aissistance/core";
 import { getPlaybook } from "@aissistance/playbooks";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -48,6 +49,7 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
     blocks: await listBlocks(tx, id),
     reminders: await listTopicReminders(tx, id),
     notify: await getNotifySettings(tx, user.id),
+    topics: await listTopics(tx),
   })).catch((e) => {
     if (e instanceof NotFoundError) notFound();
     throw e;
@@ -65,6 +67,12 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
   const rule = topic.recurrenceRule ? parseRule(topic.recurrenceRule) : null;
   const taskTitle = new Map(data.tasks.map((t) => [t.id, t.title]));
   const hasLeadReminders = data.reminders.some((r) => r.topicId === id && r.leadDays !== null);
+  // A card's own topic ("Visa BBVA") lists what is charged to it, for checking the statement.
+  const cardGroups = [...cardCharges(data.topics)].filter(
+    ([card]) => card && cardMatches(topic.title, card),
+  );
+  const cardName = cardGroups[0]?.[0];
+  const charges = cardGroups.flatMap(([, list]) => list).filter((t) => t.id !== id);
   const linkable = data.allContacts.filter((c) => !data.contacts.some((x) => x.id === c.id));
 
   return (
@@ -98,11 +106,24 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Badge>{m.topic.statuses[topic.status as keyof typeof m.topic.statuses]}</Badge>
+        <PaymentBadge payment={paymentOf(topic)} />
         <DueBadge topic={topic} tz={tz} />
         {topic.tags.map((t) => (
           <Badge key={t}>#{t}</Badge>
         ))}
       </div>
+
+      {cardName && (
+        <Card className="mt-4">
+          <p className="text-sm font-medium">{m.payment.chargesTitle(cardName)}</p>
+          <p className="mb-3 text-xs text-muted">{m.payment.chargesIntro}</p>
+          {charges.length ? (
+            <CardChargesList charges={charges} tz={tz} />
+          ) : (
+            <Empty>{m.payment.chargesNone}</Empty>
+          )}
+        </Card>
+      )}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <Card>
