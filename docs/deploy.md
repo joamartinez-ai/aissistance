@@ -74,17 +74,25 @@ dispatcher should run at least every 15 minutes.
 editor, enable both extensions (**Database → Extensions**) and run:
 
 ```sql
+-- Keep the secret in Vault so it does not show up in cron.job.
+select vault.create_secret('YOUR_CRON_SECRET', 'aissistance_cron_secret');
+
 select cron.schedule(
   'aissistance-dispatch',
   '*/10 * * * *',
   $$
   select net.http_get(
     url := 'https://YOUR-APP.vercel.app/api/cron/dispatch',
-    headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET')
+    headers := jsonb_build_object('Authorization', 'Bearer ' || (
+      select decrypted_secret from vault.decrypted_secrets
+      where name = 'aissistance_cron_secret')),
+    timeout_milliseconds := 30000
   );
   $$
 );
 ```
+
+Calls and their status codes are in `net._http_response` for a few hours.
 
 **Fallback: Vercel Cron.** `apps/web/vercel.json` already schedules one call a day at 12:00
 UTC (9:00 in Buenos Aires), which is all the Hobby plan allows. Vercel sends
