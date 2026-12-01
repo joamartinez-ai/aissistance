@@ -1,12 +1,30 @@
+import { AmountsToggle } from "@/components/amounts-toggle";
+import {
+  AlertsCard,
+  CreditCard,
+  FixedCard,
+  MarginCard,
+  MonthChart,
+} from "@/components/finance-dashboard";
 import { MetricCards } from "@/components/metric-cards";
 import { TopicList } from "@/components/topic-list";
 import { Empty } from "@/components/ui";
 import { m } from "@/i18n";
 import { requireUser } from "@/server/auth/current-user";
 import { withUser } from "@/server/db/client";
-import { metricSeries } from "@/server/repo/metrics";
+import { listMetrics, metricSeries } from "@/server/repo/metrics";
 import { listTags, listTopics } from "@/server/repo/topics";
-import { AREA_SLUGS, type AreaSlug, TOPIC_STATUSES, sortByUrgency } from "@aissistance/core";
+import {
+  AREA_SLUGS,
+  type AreaSlug,
+  TOPIC_STATUSES,
+  cardSummaries,
+  financeAlerts,
+  fixedExpenses,
+  monthlyComparison,
+  periodOf,
+  sortByUrgency,
+} from "@aissistance/core";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -23,11 +41,14 @@ export default async function AreaPage({
   const area = slug as AreaSlug;
   const user = await requireUser();
   const validStatus = TOPIC_STATUSES.includes(status as never) ? status : undefined;
-  const { topics, tags, metrics } = await withUser(user.id, async (tx) => ({
+  const { topics, tags, metrics, allTopics, rows } = await withUser(user.id, async (tx) => ({
     topics: await listTopics(tx, { area, status: validStatus, tag }),
     tags: await listTags(tx),
     metrics: area === "finance" ? await metricSeries(tx) : [],
+    allTopics: area === "finance" ? await listTopics(tx) : [],
+    rows: area === "finance" ? await listMetrics(tx) : [],
   }));
+  const finance = area === "finance" ? financeBoard(allTopics, rows, user.timezone) : null;
   const chip = (label: string, href: string, active: boolean) => (
     <Link
       key={href}
@@ -56,12 +77,34 @@ export default async function AreaPage({
           {m.home.newTopic}
         </Link>
       </div>
-      {area === "finance" && (
-        <section className="mt-4">
-          <h2 className="mb-2 text-sm font-semibold tracking-wide text-muted uppercase">
-            {m.metrics.title}
-          </h2>
-          <MetricCards series={metrics} />
+      {finance && (
+        <section className="mt-4 space-y-3">
+          <div className="flex justify-end">
+            <AmountsToggle />
+          </div>
+          <div className="grid gap-3 lg:grid-cols-3">
+            {finance.point && <MarginCard point={finance.point} previous={finance.previous} />}
+            <div className="lg:col-span-2">
+              <MonthChart points={finance.months} current={finance.current} />
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <FixedCard fixed={finance.fixed} tz={user.timezone} />
+            {finance.cards.map((c) => (
+              <CreditCard key={c.topic.id} card={c} tz={user.timezone} />
+            ))}
+          </div>
+          <AlertsCard alerts={finance.alerts} />
+          {metrics.length > 0 && (
+            <details className="rounded-xl border border-line bg-surface p-4">
+              <summary className="cursor-pointer text-sm font-medium">
+                {m.finance.allMetrics}
+              </summary>
+              <div className="mt-3">
+                <MetricCards series={metrics} />
+              </div>
+            </details>
+          )}
         </section>
       )}
       <div className="mt-4 flex flex-wrap gap-2">
@@ -82,4 +125,29 @@ export default async function AreaPage({
       </div>
     </>
   );
+}
+
+function financeBoard(
+  topics: Awaited<ReturnType<typeof listTopics>>,
+  rows: Awaited<ReturnType<typeof listMetrics>>,
+  tz: string,
+) {
+  const now = new Date();
+  const current = periodOf(now, tz);
+  const fixed = fixedExpenses(topics, now, tz);
+  const months = monthlyComparison(rows, {
+    current,
+    months: 6,
+    projectedFixed: fixed.total || null,
+  });
+  const cards = cardSummaries(topics);
+  return {
+    current,
+    months,
+    point: months[months.length - 1],
+    previous: [...months].reverse().find((p) => p.period < current && p.income !== null),
+    fixed,
+    cards,
+    alerts: financeAlerts({ cards, fixed: fixed.items }, now, tz),
+  };
 }

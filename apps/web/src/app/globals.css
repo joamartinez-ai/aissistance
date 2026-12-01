@@ -11,6 +11,8 @@
   --color-danger: #b42318;
   --color-warn: #b54708;
   --color-ok: #067647;
+  --color-income: #2f6fd0;
+  --color-fixed: #c4841d;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -25,10 +27,20 @@
     --color-danger: #f97066;
     --color-warn: #fdb022;
     --color-ok: #47cd89;
+    --color-income: #4a8ae8;
+    --color-fixed: #c08424;
   }
 }
 
 body {
   background: var(--color-bg);
   color: var(--color-ink);
+}
+
+/* "Ocultar montos": amounts show dots instead of digits. */
+.hide-amounts .amt-v {
+  display: none;
+}
+.hide-amounts .amt::after {
+  content: "••••";
 }

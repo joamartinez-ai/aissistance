@@ -455,6 +455,67 @@ export const es = {
     complete: "Completo",
     gaps: (n: number) => (n === 1 ? "Falta 1 dato obligatorio" : `Faltan ${n} datos obligatorios`),
   },
+  finance: {
+    hideAmounts: "Ocultar montos",
+    margin: (month: string) => `Margen de ${month}`,
+    projection: "Proyección",
+    income: "Ingreso",
+    incomeReal: "Ingreso real",
+    incomeProjected: (month: string) => `Si entra lo mismo que en ${month}`,
+    incomeMissing: "Sin cargar",
+    fixed: "Gastos fijos",
+    fixedProjected: "Según los montos de tus pagos",
+    marginNone:
+      "Falta el ingreso del mes. Tu agente puede cargarlo con POST /metrics usando una clave income.* (por ejemplo income.sueldo).",
+    comparison: "Comparativo mes a mes",
+    noData: "Sin datos o proyectado",
+    barTitle: (month: string, income: string, fixed: string) =>
+      `${month}: ingreso ${income}, gastos fijos ${fixed}`,
+    comparisonHint:
+      "Ingresos: métricas income.* · Gastos fijos: métricas expense.fixed.* (si el mes no tiene, se suman tus pagos).",
+    fixedTitle: "Gastos fijos del mes",
+    paid: "Pagado",
+    pending: "Pendiente",
+    missing: (n: number) =>
+      n === 1 ? "1 sin monto todavía, no sumado." : `${n} sin monto todavía, no sumados.`,
+    paidBadge: "Pagado",
+    seeList: "Ver la lista",
+    card: (name: string) => `Tarjeta ${name}`,
+    limit: "tope",
+    openStatement: "Resumen en curso",
+    usage: (pct: number) => `${pct}% del tope`,
+    closing: "Cierre",
+    due: "Vencimiento",
+    statementLabel: "Resumen a pagar: ",
+    statementDue: (date: string) => `, vence el ${date}.`,
+    charges: (n: number) => (n === 1 ? "1 cargo fijo mensual: " : `${n} cargos fijos mensuales: `),
+    cardEmpty:
+      "Cargá el tope, el cierre y lo gastado editando la tarjeta (o con tu agente), y acá vas a ver cuánto usaste.",
+    alerts: "Avisos",
+    noAlerts: "Todo en orden por ahora.",
+    /** Alert sentences, without the final period: an amount may follow. */
+    alertText: {
+      card_due: (p: Record<string, string | number>) =>
+        `${p.card} ${p.days === 0 ? "vence hoy" : p.days === 1 ? "vence mañana" : `vence en ${p.days} días`}`,
+      card_usage: (p: Record<string, string | number>) =>
+        `${p.card} va por el ${p.pct}% de su tope`,
+      overdue: (p: Record<string, string | number>) =>
+        `${p.title} venció hace ${p.days} ${p.days === 1 ? "día" : "días"} y no está marcado como pagado`,
+      due_soon: (p: Record<string, string | number>) =>
+        `${p.title} ${p.days === 0 ? "vence hoy" : p.days === 1 ? "vence mañana" : `vence en ${p.days} días`}`,
+      to_confirm: (p: Record<string, string | number>) =>
+        `${p.title} ya se debitó: confirmá que salió bien`,
+      missing_amounts: (p: Record<string, string | number>) => `Faltan montos: ${p.titles}`,
+    } as Record<string, (p: Record<string, string | number>) => string>,
+    allMetrics: "Todas las métricas cargadas",
+    cardFields: "Datos de tarjeta de crédito",
+    cardFieldsHint:
+      "Solo si este tema es una tarjeta. El vencimiento es el próximo vencimiento del tema.",
+    cardLimit: "Tope",
+    cardCurrent: "Gastado en el resumen en curso",
+    cardStatement: "Resumen cerrado a pagar",
+    cardClosing: "Fecha de cierre",
+  },
   metrics: {
     title: "Resumen del mes",
     empty:
