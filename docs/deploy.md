@@ -5,8 +5,10 @@ Everything below fits the free tiers for personal use.
 ## 1. Database (Supabase)
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. In **Project Settings → Database → Connection string**, copy the **Transaction pooler**
-   URI (port 6543) and put your database password in it. This is `DATABASE_URL`.
+2. Click **Connect** at the top of the dashboard and copy the **Transaction pooler** URI
+   (port 6543), then put your database password in it. This is `DATABASE_URL`. Copy the
+   host as shown: it is `aws-0-<region>` or `aws-1-<region>` depending on the project, and
+   the wrong one fails with `tenant/user ... not found`.
 3. From your machine, apply the migrations:
 
    ```bash
@@ -14,6 +16,20 @@ Everything below fits the free tiers for personal use.
    ```
 
    Run it again after each release that adds a file under `apps/web/db/migrations`.
+
+   **Optional: a dedicated owner role.** The app expects to connect as the role that owns
+   the tables (it switches to `app_user` inside each request, so row level security
+   applies). Instead of `postgres` you can use a role of your own, which also lets you
+   rotate its password without touching the rest of Supabase:
+
+   ```sql
+   create role aiss_owner login createrole password '<long random password>';
+   grant aiss_owner to postgres with set true, inherit false;
+   grant create on schema public to aiss_owner;
+   ```
+
+   Run the migrations as that role (`set role aiss_owner;` first if you paste them into the
+   SQL editor), and use `aiss_owner.<project-ref>` as the user in `DATABASE_URL`.
 
 ## 2. Email (Resend)
 
@@ -40,7 +56,11 @@ Everything below fits the free tiers for personal use.
    | `TELEGRAM_BOT_USERNAME` | Optional, the bot's username without `@` |
    | `TELEGRAM_WEBHOOK_SECRET` | Optional, 16+ random characters |
 
-4. Deploy. Pull requests get preview deployments automatically.
+4. In **Settings → Deployment Protection**, set Vercel Authentication to **Standard
+   Protection**. It keeps preview deployments private but leaves the production domain
+   public, which the login page, agents, Telegram and the cron job all need. With "All
+   Deployments" every request outside your browser gets a Vercel login page.
+5. Deploy. Pull requests get preview deployments automatically.
 
 ## 4. Scheduled jobs (reminders)
 
@@ -54,17 +74,25 @@ dispatcher should run at least every 15 minutes.
 editor, enable both extensions (**Database → Extensions**) and run:
 
 ```sql
+-- Keep the secret in Vault so it does not show up in cron.job.
+select vault.create_secret('YOUR_CRON_SECRET', 'aissistance_cron_secret');
+
 select cron.schedule(
   'aissistance-dispatch',
   '*/10 * * * *',
   $$
   select net.http_get(
     url := 'https://YOUR-APP.vercel.app/api/cron/dispatch',
-    headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET')
+    headers := jsonb_build_object('Authorization', 'Bearer ' || (
+      select decrypted_secret from vault.decrypted_secrets
+      where name = 'aissistance_cron_secret')),
+    timeout_milliseconds := 30000
   );
   $$
 );
 ```
+
+Calls and their status codes are in `net._http_response` for a few hours.
 
 **Fallback: Vercel Cron.** `apps/web/vercel.json` already schedules one call a day at 12:00
 UTC (9:00 in Buenos Aires), which is all the Hobby plan allows. Vercel sends
