@@ -192,6 +192,36 @@ export function TopicForm({
             {m.payment.methodHint} {m.payment.cardHint}
           </p>
         </fieldset>
+        <details
+          className="rounded-lg border border-line p-3"
+          open={["card_limit", "current_amount", "statement_amount", "closing_at"].some(
+            (k) => values.attributes?.[k] != null,
+          )}
+        >
+          <summary className="cursor-pointer text-sm font-medium">{m.finance.cardFields}</summary>
+          <p className="mt-1 text-xs text-muted">{m.finance.cardFieldsHint}</p>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            {(
+              [
+                ["card_limit", m.finance.cardLimit, "number"],
+                ["current_amount", m.finance.cardCurrent, "number"],
+                ["statement_amount", m.finance.cardStatement, "number"],
+                ["closing_at", m.finance.cardClosing, "date"],
+              ] as const
+            ).map(([key, label, type]) => (
+              <div key={key}>
+                <Label htmlFor={`attr__${key}`}>{label}</Label>
+                <Input
+                  id={`attr__${key}`}
+                  name={`attr__${key}`}
+                  type={type}
+                  step={type === "number" ? "0.01" : undefined}
+                  defaultValue={String(values.attributes?.[key] ?? "")}
+                />
+              </div>
+            ))}
+          </div>
+        </details>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="recurrence_preset">{m.recurrence.label}</Label>
