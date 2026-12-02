@@ -2,6 +2,7 @@ import { logoutAction } from "@/app/login/actions";
 import { m } from "@/i18n";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { AreaTabs } from "./area-tabs";
 
 const links = [
   { href: "/accounts", label: m.nav.accounts },
@@ -47,6 +48,9 @@ export function AppShell({
               </button>
             </form>
           </div>
+        </div>
+        <div className="mx-auto max-w-5xl px-4">
+          <AreaTabs />
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-6">{children}</main>
