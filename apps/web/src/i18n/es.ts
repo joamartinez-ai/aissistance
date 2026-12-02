@@ -20,6 +20,7 @@ export const es = {
   },
   nav: {
     home: "Inicio",
+    areas: "Áreas",
     accounts: "Cuentas",
     contacts: "Contactos",
     search: "Buscar",
